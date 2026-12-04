@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { AccessibilityInfo } from 'react-native';
 
 import type { GameSnapshot, GameTransport } from '@/services/transport/types';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -48,20 +47,12 @@ export function useCountdown(endsAt: number | null): number | null {
   return Math.max(0, Math.floor((endsAt - now) / 1000));
 }
 
-/** Sistem "hareketi azalt" tercihi VEYA uygulama ayarı. */
+/**
+ * Yalnızca uygulama içi "hareketi azalt" ayarı. İşletim sisteminin animasyon tercihi
+ * (Windows "animasyon efektleri" kapalı vb.) bilerek yok sayılır: animasyonlar oyunun parçası.
+ */
 export function useReducedMotion(): boolean {
-  const pref = useSettingsStore((s) => s.reduceMotion);
-  const [system, setSystem] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    AccessibilityInfo.isReduceMotionEnabled().then((v) => alive && setSystem(v));
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setSystem);
-    return () => {
-      alive = false;
-      sub.remove();
-    };
-  }, []);
-  return pref || system;
+  return useSettingsStore((s) => s.reduceMotion);
 }
 
 export function formatSeconds(total: number): string {
