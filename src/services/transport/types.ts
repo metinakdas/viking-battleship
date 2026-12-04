@@ -21,6 +21,14 @@ export type GameSnapshot = {
   readonly opponentConnection: ConnectionState;
   /** Rakip koptuysa: dönmezse hükmen galibiyetin ilan edileceği an. */
   readonly reconnectEndsAt: number | null;
+  /**
+   * Yalnızca gerçek çevrimiçi maç: rövanş isteği. İki taraf da isteyince sunucu yeni maç açar
+   * ve kimliği gameId'de gelir; arayüz o maça geçer.
+   */
+  readonly rematch?: {
+    readonly requestedBy: 'me' | 'opponent' | null;
+    readonly gameId: string | null;
+  };
 };
 
 export type SnapshotListener = (snapshot: GameSnapshot) => void;

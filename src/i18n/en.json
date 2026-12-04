@@ -30,7 +30,10 @@
       "not_signed_in": "You need to sign in first.",
       "unknown": "Something went wrong. Try again.",
       "required": "This field is required.",
-      "name_taken": "This captain name is taken."
+      "name_taken": "This captain name is taken.",
+      "email_not_confirmed": "Your email is not confirmed yet. Click the link in your inbox.",
+      "confirm_email": "We sent a confirmation link to your email. Sign in after confirming.",
+      "rate_limited": "Too many attempts. Wait a little and try again."
     }
   },
   "lobby": {
@@ -237,7 +240,9 @@
       "rematch": "▶ REMATCH",
       "menu": "◀ MAIN MENU",
       "score": "SCORE",
-      "newHigh": "NEW RECORD!"
+      "newHigh": "NEW RECORD!",
+      "rematchWaiting": "WAITING FOR RIVAL…",
+      "rematchOffered": "▶ ACCEPT REMATCH"
     },
     "menu": {
       "title": "SELECT MODE",
@@ -279,7 +284,8 @@
         "profile": "PROFILE",
         "scores": "SCORES",
         "how": "RULES",
-        "shop": "MARKET"
+        "shop": "MARKET",
+        "friends": "FRIENDS"
       }
     },
     "room": {
@@ -312,7 +318,8 @@
       "title": "SEARCHING FOE",
       "hint": "SCANNING CAPTAINS AT SEA",
       "elapsed": "ELAPSED {time}",
-      "cancel": "◀ CANCEL"
+      "cancel": "◀ CANCEL",
+      "error": "Could not reach the server. Try again."
     },
     "info": {
       "back": "◀ MENU"
@@ -467,6 +474,41 @@
         "emerald": "EMERALD COVE",
         "abyss": "DEEP ABYSS",
         "lava": "LAVA SEA"
+      }
+    },
+    "friends": {
+      "title": "FRIENDS",
+      "add": "ADD FRIEND",
+      "addPlaceholder": "CAPTAIN NAME",
+      "addSubmit": "▶ SEND REQUEST",
+      "sent": "Request sent.",
+      "incoming": "INCOMING REQUESTS",
+      "outgoing": "SENT REQUESTS",
+      "accept": "ACCEPT",
+      "decline": "DECLINE",
+      "cancel": "CANCEL",
+      "list": "YOUR FRIENDS",
+      "empty": "No friends yet. Send a request by captain name!",
+      "online": "ONLINE",
+      "inGame": "IN GAME",
+      "offline": "OFFLINE",
+      "chatWith": "WITH {name}",
+      "pick": "Pick a friend on the left to chat.",
+      "noMessages": "No messages yet. Say ahoy!",
+      "remove": "REMOVE FRIEND",
+      "block": "BLOCK",
+      "blocked": "BLOCKED",
+      "unblock": "UNBLOCK",
+      "unread": "{n} NEW",
+      "guestOnly": "Friends and private messages need an account. You can turn your guest captain into an account from your profile.",
+      "toProfile": "▶ GO TO PROFILE",
+      "offlineBackend": "The online server is not configured. Friends only work in the online version.",
+      "errors": {
+        "user_not_found": "No captain with that name.",
+        "cannot_add_self": "You can't add yourself.",
+        "user_blocked": "You blocked this captain.",
+        "account_required": "You need an account for this.",
+        "unknown": "Something went wrong. Try again."
       }
     }
   }

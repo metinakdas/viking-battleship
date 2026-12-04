@@ -30,7 +30,10 @@
       "not_signed_in": "Primero inicia sesión.",
       "unknown": "Algo salió mal. Inténtalo de nuevo.",
       "required": "Este campo es obligatorio.",
-      "name_taken": "Ese nombre de capitán ya existe."
+      "name_taken": "Ese nombre de capitán ya existe.",
+      "email_not_confirmed": "Tu correo aún no está confirmado. Pulsa el enlace de tu bandeja de entrada.",
+      "confirm_email": "Te enviamos un enlace de confirmación. Inicia sesión después de confirmar.",
+      "rate_limited": "Demasiados intentos. Espera un poco y vuelve a intentarlo."
     }
   },
   "lobby": {
@@ -237,7 +240,9 @@
       "rematch": "▶ REVANCHA",
       "menu": "◀ MENÚ",
       "score": "PUNTOS",
-      "newHigh": "¡NUEVO RÉCORD!"
+      "newHigh": "¡NUEVO RÉCORD!",
+      "rematchWaiting": "ESPERANDO RIVAL…",
+      "rematchOffered": "▶ ACEPTAR REVANCHA"
     },
     "menu": {
       "title": "ELIGE MODO",
@@ -279,7 +284,8 @@
         "profile": "PERFIL",
         "scores": "RÉCORDS",
         "how": "REGLAS",
-        "shop": "MERCADO"
+        "shop": "MERCADO",
+        "friends": "AMIGOS"
       }
     },
     "room": {
@@ -312,7 +318,8 @@
       "title": "BUSCANDO RIVAL",
       "hint": "RASTREANDO CAPITANES EN EL MAR",
       "elapsed": "TIEMPO {time}",
-      "cancel": "◀ CANCELAR"
+      "cancel": "◀ CANCELAR",
+      "error": "No se pudo conectar con el servidor. Inténtalo de nuevo."
     },
     "info": {
       "back": "◀ MENÚ"
@@ -467,6 +474,41 @@
         "emerald": "CALA ESMERALDA",
         "abyss": "ABISMO",
         "lava": "MAR DE LAVA"
+      }
+    },
+    "friends": {
+      "title": "AMIGOS",
+      "add": "AÑADIR AMIGO",
+      "addPlaceholder": "NOMBRE DE CAPITÁN",
+      "addSubmit": "▶ ENVIAR SOLICITUD",
+      "sent": "Solicitud enviada.",
+      "incoming": "SOLICITUDES RECIBIDAS",
+      "outgoing": "SOLICITUDES ENVIADAS",
+      "accept": "ACEPTAR",
+      "decline": "RECHAZAR",
+      "cancel": "CANCELAR",
+      "list": "TUS AMIGOS",
+      "empty": "¡Aún no tienes amigos. Envía una solicitud con el nombre del capitán!",
+      "online": "EN LÍNEA",
+      "inGame": "EN PARTIDA",
+      "offline": "DESCONECTADO",
+      "chatWith": "CON {name}",
+      "pick": "Elige un amigo a la izquierda para chatear.",
+      "noMessages": "¡Aún no hay mensajes. Saluda!",
+      "remove": "ELIMINAR AMIGO",
+      "block": "BLOQUEAR",
+      "blocked": "BLOQUEADOS",
+      "unblock": "DESBLOQUEAR",
+      "unread": "{n} NUEVOS",
+      "guestOnly": "Los amigos y mensajes privados requieren una cuenta. Convierte tu capitán invitado desde tu perfil.",
+      "toProfile": "▶ IR AL PERFIL",
+      "offlineBackend": "El servidor en línea no está configurado. Los amigos solo funcionan en la versión en línea.",
+      "errors": {
+        "user_not_found": "No hay ningún capitán con ese nombre.",
+        "cannot_add_self": "No puedes añadirte a ti mismo.",
+        "user_blocked": "Bloqueaste a este capitán.",
+        "account_required": "Necesitas una cuenta para esto.",
+        "unknown": "Algo salió mal. Inténtalo de nuevo."
       }
     }
   }

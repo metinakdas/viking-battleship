@@ -32,7 +32,7 @@ const ART = {
 } as const;
 
 /** Bilgi ekranlarının ortak çerçevesi: üst çubuk + "◀ GERİ" chip'i. */
-function InfoStage({
+export function InfoStage({
   children,
   onBack,
   dim = DIM.game,
@@ -57,7 +57,7 @@ function InfoStage({
   );
 }
 
-function Title({ children }: { children: string }) {
+export function Title({ children }: { children: string }) {
   const { portrait } = useLayout();
   return (
     <Txt

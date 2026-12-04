@@ -15,6 +15,7 @@ export default function MatchmakingScreen() {
   const player = useAuthStore((s) => s.player);
   const [started] = useState(() => Date.now());
   const [now, setNow] = useState(started);
+  const [failed, setFailed] = useState(false);
   const blink = useBlink(400);
 
   useEffect(() => {
@@ -24,7 +25,9 @@ export default function MatchmakingScreen() {
       .findRandomOpponent(player)
       .then(({ gameId }) => alive && router.replace(`/game/${gameId}`))
       .catch((e) => {
-        if (!(e instanceof MatchmakingCancelled)) throw e;
+        if (e instanceof MatchmakingCancelled) return;
+        console.warn('[matchmaking]', e);
+        if (alive) setFailed(true);
       });
     return () => {
       alive = false;
@@ -41,8 +44,13 @@ export default function MatchmakingScreen() {
   return (
     <CenterCard chip={t('arcade.modes.online')}>
       <BigTitle>{t('arcade.match.title')}</BigTitle>
-      <Txt size={34} align="center" color={A.textSoft} accessibilityLiveRegion="polite">
-        {t('arcade.match.hint')}
+      <Txt
+        size={34}
+        align="center"
+        color={failed ? A.red : A.textSoft}
+        accessibilityLiveRegion="polite"
+      >
+        {failed ? t('arcade.match.error') : t('arcade.match.hint')}
       </Txt>
       <Txt font="press" size={28} align="center" color={blink ? A.yellow : A.orangeSh} aria-hidden>
         {dots.padEnd(3, ' ')}

@@ -120,7 +120,7 @@ export class MockChatService implements ChatService {
     );
   }
 
-  private push(channel: string, message: ChatMessage): void {
+  protected push(channel: string, message: ChatMessage): void {
     this.channels.set(channel, [...(this.channels.get(channel) ?? []), message]);
     this.notify(channel);
   }

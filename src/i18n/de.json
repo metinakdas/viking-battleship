@@ -30,7 +30,10 @@
       "not_signed_in": "Bitte zuerst anmelden.",
       "unknown": "Etwas ist schiefgelaufen. Versuch es noch einmal.",
       "required": "Dieses Feld ist erforderlich.",
-      "name_taken": "Dieser Kapitänsname ist vergeben."
+      "name_taken": "Dieser Kapitänsname ist vergeben.",
+      "email_not_confirmed": "Deine E-Mail ist noch nicht bestätigt. Klicke auf den Link in deinem Postfach.",
+      "confirm_email": "Wir haben dir einen Bestätigungslink geschickt. Melde dich danach an.",
+      "rate_limited": "Zu viele Versuche. Warte kurz und versuche es erneut."
     }
   },
   "lobby": {
@@ -237,7 +240,9 @@
       "rematch": "▶ REVANCHE",
       "menu": "◀ HAUPTMENÜ",
       "score": "PUNKTE",
-      "newHigh": "NEUER REKORD!"
+      "newHigh": "NEUER REKORD!",
+      "rematchWaiting": "WARTE AUF GEGNER…",
+      "rematchOffered": "▶ REVANCHE ANNEHMEN"
     },
     "menu": {
       "title": "MODUS",
@@ -279,7 +284,8 @@
         "profile": "PROFIL",
         "scores": "REKORDE",
         "how": "REGELN",
-        "shop": "MARKT"
+        "shop": "MARKT",
+        "friends": "FREUNDE"
       }
     },
     "room": {
@@ -312,7 +318,8 @@
       "title": "SUCHE GEGNER",
       "hint": "KAPITÄNE AUF SEE WERDEN GESUCHT",
       "elapsed": "VERGANGEN {time}",
-      "cancel": "◀ ABBRECHEN"
+      "cancel": "◀ ABBRECHEN",
+      "error": "Server nicht erreichbar. Versuche es erneut."
     },
     "info": {
       "back": "◀ MENÜ"
@@ -467,6 +474,41 @@
         "emerald": "SMARAGDBUCHT",
         "abyss": "TIEFER ABGRUND",
         "lava": "LAVAMEER"
+      }
+    },
+    "friends": {
+      "title": "FREUNDE",
+      "add": "FREUND HINZUFÜGEN",
+      "addPlaceholder": "KAPITÄNSNAME",
+      "addSubmit": "▶ ANFRAGE SENDEN",
+      "sent": "Anfrage gesendet.",
+      "incoming": "EINGEHENDE ANFRAGEN",
+      "outgoing": "GESENDETE ANFRAGEN",
+      "accept": "ANNEHMEN",
+      "decline": "ABLEHNEN",
+      "cancel": "ZURÜCKZIEHEN",
+      "list": "DEINE FREUNDE",
+      "empty": "Noch keine Freunde. Sende eine Anfrage per Kapitänsname!",
+      "online": "ONLINE",
+      "inGame": "IM SPIEL",
+      "offline": "OFFLINE",
+      "chatWith": "MIT {name}",
+      "pick": "Wähle links einen Freund zum Schreiben.",
+      "noMessages": "Noch keine Nachrichten. Sag Ahoi!",
+      "remove": "FREUND ENTFERNEN",
+      "block": "BLOCKIEREN",
+      "blocked": "BLOCKIERT",
+      "unblock": "FREIGEBEN",
+      "unread": "{n} NEU",
+      "guestOnly": "Für Freunde und Privatnachrichten brauchst du ein Konto. Im Profil kannst du deinen Gastkapitän umwandeln.",
+      "toProfile": "▶ ZUM PROFIL",
+      "offlineBackend": "Der Online-Server ist nicht eingerichtet. Freunde gibt es nur in der Online-Version.",
+      "errors": {
+        "user_not_found": "Kein Kapitän mit diesem Namen.",
+        "cannot_add_self": "Du kannst dich nicht selbst hinzufügen.",
+        "user_blocked": "Du hast diesen Kapitän blockiert.",
+        "account_required": "Dafür brauchst du ein Konto.",
+        "unknown": "Etwas ist schiefgelaufen. Versuche es erneut."
       }
     }
   }

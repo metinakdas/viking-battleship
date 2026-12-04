@@ -145,8 +145,14 @@ export function GameOverScreen({
   newHigh,
   gold,
   onRematch,
+  rematchLabel,
+  notice,
   onLobby,
 }: {
+  /** Rövanş düğmesinin yazısı (çevrimiçi: "RÖVANŞI KABUL ET"). */
+  rematchLabel?: string;
+  /** Rövanş düğmesinin yerinde gösterilen durum (çevrimiçi: "RAKİP BEKLENİYOR…"). */
+  notice?: string;
   /** Arcade skoru (aynı cihazda gösterilmez). */
   score?: number;
   /** Rekor tablosunun zirvesi. */
@@ -278,11 +284,15 @@ export function GameOverScreen({
             <View style={styles.pActions}>
               {onRematch ? (
                 <PxButton
-                  label={t('arcade.over.rematch')}
+                  label={rematchLabel ?? t('arcade.over.rematch')}
                   size={24}
                   onPress={onRematch}
                   style={{ flex: 1 }}
                 />
+              ) : notice ? (
+                <Txt font="press" size={24} color={A.cyan} style={{ flex: 1 }} role="status">
+                  {notice}
+                </Txt>
               ) : null}
               <PxButton
                 label={t('arcade.over.menu')}
@@ -381,7 +391,13 @@ export function GameOverScreen({
           </View>
         ) : null}
         <View style={styles.heroActions}>
-          {onRematch ? <PxButton label={t('arcade.over.rematch')} onPress={onRematch} /> : null}
+          {onRematch ? (
+            <PxButton label={rematchLabel ?? t('arcade.over.rematch')} onPress={onRematch} />
+          ) : notice ? (
+            <Txt font="press" size={24} align="center" color={A.cyan} role="status">
+              {notice}
+            </Txt>
+          ) : null}
           <PxButton label={t('arcade.over.menu')} variant="secondary" onPress={onLobby} />
         </View>
       </Panel>

@@ -22,11 +22,17 @@ export type GameSession =
   | {
       readonly id: string;
       readonly mode: 'online';
-      readonly transport: MockOnlineTransport;
-      /** Sohbet kanalı: oda kodu ya da oyun kimliği. */
+      readonly transport: OnlineTransport;
+      /** Sohbet kanalı: oda kodu, oyun kimliği ya da gerçek maçta 'match:<id>'. */
       readonly channel: string;
       readonly roomCode: string | null;
     };
+
+/** Çevrimiçi taşıyıcı; sahte olanda geliştirici için kopma denemesi de var. */
+export type OnlineTransport = GameTransport & {
+  simulateOpponentDisconnect?(): void;
+  simulateOpponentReconnect?(): void;
+};
 
 /**
  * Canlı oyun oturumları. Taşıyıcılar serileştirilemez; bu yüzden Zustand'da değil burada,
@@ -78,6 +84,19 @@ export function createHotseatSession(first: Player, second: Player): GameSession
     mode: 'hotseat',
     transports: [host.transport(0), host.transport(1)],
   };
+  sessions.set(id, session);
+  return session;
+}
+
+/** Gerçek çevrimiçi maç: oturum kimliği maç kimliğidir (sayfa yenilenince aynı maça dönülür). */
+export function registerOnlineSession(
+  id: string,
+  transport: OnlineTransport,
+  channel: string,
+): GameSession {
+  const existing = sessions.get(id);
+  if (existing) return existing;
+  const session: GameSession = { id, mode: 'online', transport, channel, roomCode: null };
   sessions.set(id, session);
   return session;
 }

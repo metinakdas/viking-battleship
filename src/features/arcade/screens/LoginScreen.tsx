@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type TextInput, type TextStyle } from 'react-native';
 
 import { t, upperLocale } from '@/i18n';
+import { services } from '@/services';
 import {
   AuthError,
   checkNickname,
@@ -63,6 +64,8 @@ export function LoginScreen({
   const [shipScore, setShipScore] = useState(0);
   const passwordRef = useRef<TextInput>(null);
   const emailRef = useRef<TextInput>(null);
+  // Gerçek sunucuda giriş e-postayla; kayıt formunda bu alan yine kaptan adıdır.
+  const emailLogin = mode === 'login' && services.auth.loginWithEmailOnly === true;
 
   const go = (next: Mode) => {
     setMode(next);
@@ -78,7 +81,9 @@ export function LoginScreen({
       onSuccess();
     } catch (e) {
       const code: AuthErrorCode | null = e instanceof AuthError ? e.code : null;
-      if (code === 'invalid_email' || code === 'email_taken') setErrors({ email: err(code) });
+      // Girişte tek alan var (kullanıcı adı ya da e-posta): e-posta hatası oraya.
+      if (mode === 'login' && code === 'invalid_email') setErrors({ name: err(code) });
+      else if (code === 'invalid_email' || code === 'email_taken') setErrors({ email: err(code) });
       else if (code === 'weak_password') setErrors({ password: err(code) });
       else if (code === 'invalid_nickname' || code === 'name_taken') setErrors({ name: err(code) });
       else
@@ -166,12 +171,13 @@ export function LoginScreen({
             ) : (
               <>
                 <PxInput
-                  label={t('arcade.login.username')}
-                  placeholder={t('arcade.login.username')}
+                  label={emailLogin ? t('arcade.login.email') : t('arcade.login.username')}
+                  placeholder={emailLogin ? t('arcade.login.email') : t('arcade.login.username')}
                   value={name}
                   onChangeText={setName}
                   autoCapitalize="none"
-                  autoComplete="username"
+                  keyboardType={emailLogin ? 'email-address' : 'default'}
+                  autoComplete={emailLogin ? 'email' : 'username'}
                   error={errors.name}
                   returnKeyType="next"
                   onSubmitEditing={() =>

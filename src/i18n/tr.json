@@ -30,7 +30,10 @@
       "not_signed_in": "Önce giriş yapmalısın.",
       "unknown": "Bir şeyler ters gitti. Tekrar dene.",
       "required": "Bu alan gerekli.",
-      "name_taken": "Bu kaptan adı alınmış."
+      "name_taken": "Bu kaptan adı alınmış.",
+      "email_not_confirmed": "E-postan henüz onaylanmadı. Gelen kutundaki bağlantıya tıkla.",
+      "confirm_email": "Onay bağlantısı e-postana gönderildi. Onayladıktan sonra giriş yap.",
+      "rate_limited": "Çok fazla deneme. Biraz bekleyip tekrar dene."
     }
   },
   "lobby": {
@@ -237,7 +240,9 @@
       "rematch": "▶ RÖVANŞ",
       "menu": "◀ ANA MENÜ",
       "score": "SKOR",
-      "newHigh": "YENİ REKOR!"
+      "newHigh": "YENİ REKOR!",
+      "rematchWaiting": "RAKİP BEKLENİYOR…",
+      "rematchOffered": "▶ RÖVANŞI KABUL ET"
     },
     "menu": {
       "title": "MOD SEÇ",
@@ -279,7 +284,8 @@
         "profile": "PROFİL",
         "scores": "REKORLAR",
         "how": "KURALLAR",
-        "shop": "MARKET"
+        "shop": "MARKET",
+        "friends": "DOSTLAR"
       }
     },
     "room": {
@@ -312,7 +318,8 @@
       "title": "RAKİP ARANIYOR",
       "hint": "AÇIK DENİZDEKİ KAPTANLAR TARANIYOR",
       "elapsed": "GEÇEN SÜRE {time}",
-      "cancel": "◀ İPTAL"
+      "cancel": "◀ İPTAL",
+      "error": "Sunucuya ulaşılamadı. Tekrar dene."
     },
     "info": {
       "back": "◀ MENÜ"
@@ -467,6 +474,41 @@
         "emerald": "ZÜMRÜT KOY",
         "abyss": "DERİN KARANLIK",
         "lava": "LAV DENİZİ"
+      }
+    },
+    "friends": {
+      "title": "DOSTLAR",
+      "add": "DOST EKLE",
+      "addPlaceholder": "KAPTAN ADI",
+      "addSubmit": "▶ İSTEK GÖNDER",
+      "sent": "İstek gönderildi.",
+      "incoming": "GELEN İSTEKLER",
+      "outgoing": "GÖNDERİLEN İSTEKLER",
+      "accept": "KABUL",
+      "decline": "REDDET",
+      "cancel": "GERİ AL",
+      "list": "DOSTLARIN",
+      "empty": "Henüz dostun yok. Kaptan adıyla istek gönder!",
+      "online": "ÇEVRİMİÇİ",
+      "inGame": "OYUNDA",
+      "offline": "ÇEVRİMDIŞI",
+      "chatWith": "{name} İLE",
+      "pick": "Mesajlaşmak için soldan bir dost seç.",
+      "noMessages": "Henüz mesaj yok. Selam ver!",
+      "remove": "DOSTLUKTAN ÇIKAR",
+      "block": "ENGELLE",
+      "blocked": "ENGELLENENLER",
+      "unblock": "ENGELİ KALDIR",
+      "unread": "{n} YENİ",
+      "guestOnly": "Dostlar ve özel mesajlar için hesap gerekir. Profilinden misafir kaptanını hesaba dönüştürebilirsin.",
+      "toProfile": "▶ PROFİLE GİT",
+      "offlineBackend": "Çevrimiçi sunucu ayarlanmamış. Dostlar yalnızca çevrimiçi sürümde çalışır.",
+      "errors": {
+        "user_not_found": "Bu adla bir kaptan yok.",
+        "cannot_add_self": "Kendini ekleyemezsin.",
+        "user_blocked": "Bu kaptanı engelledin.",
+        "account_required": "Bunun için hesap gerekir.",
+        "unknown": "Bir şeyler ters gitti. Tekrar dene."
       }
     }
   }

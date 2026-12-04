@@ -31,7 +31,13 @@ export type AuthErrorCode =
   | 'name_taken'
   | 'invalid_credentials'
   | 'not_guest'
-  | 'not_signed_in';
+  | 'not_signed_in'
+  /** Supabase: e-posta onaylanmadan giriş denendi. */
+  | 'email_not_confirmed'
+  /** Supabase: onay bağlantısı gönderildi; oturum onaydan sonra açılır. */
+  | 'confirm_email'
+  | 'rate_limited'
+  | 'unknown';
 
 export class AuthError extends Error {
   readonly code: AuthErrorCode;
@@ -51,6 +57,8 @@ export type AuthListener = (player: Player | null) => void;
  * aynı arayüzle sonra takılacak.
  */
 export interface AuthService {
+  /** Giriş yalnızca e-postayla mı (Supabase); değilse kullanıcı adı da olur (sahte servis). */
+  readonly loginWithEmailOnly?: boolean;
   /** Uygulama açılışında kayıtlı oturumu yükler. */
   getCurrentUser(): Promise<Player | null>;
   /** Kullanıcı adı ya da e-posta + şifre. */

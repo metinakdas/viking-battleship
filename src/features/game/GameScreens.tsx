@@ -109,6 +109,14 @@ export function SingleSeatGame({
   const online = session.mode === 'online';
   const opponentName = session.mode === 'ai' ? 'CPU' : up(snapshot.opponent.displayName);
   const result = useGameResult(session, snapshot, opponentName);
+  const rematch = snapshot.rematch;
+
+  // Gerçek çevrimiçi rövanş: iki taraf da isteyince sunucu yeni maç açar; o maça geç.
+  useEffect(() => {
+    if (!rematch?.gameId) return;
+    endSession(session.id);
+    router.replace(`/game/${rematch.gameId}`);
+  }, [rematch?.gameId, session.id]);
 
   if (view.phase === 'placement' && !view.me.ready) {
     return (
@@ -139,7 +147,13 @@ export function SingleSeatGame({
         score={result.score}
         newHigh={result.newHigh}
         gold={result.gold}
-        onRematch={() => transport.send({ type: 'rematch' })}
+        onRematch={
+          rematch?.requestedBy === 'me' ? undefined : () => transport.send({ type: 'rematch' })
+        }
+        rematchLabel={
+          rematch?.requestedBy === 'opponent' ? t('arcade.over.rematchOffered') : undefined
+        }
+        notice={rematch?.requestedBy === 'me' ? t('arcade.over.rematchWaiting') : undefined}
         onLobby={() => toLobby(session)}
       />
     );
@@ -180,13 +194,13 @@ function ConnectionNotice({
           {t('arcade.battle.disconnected', { time: left === null ? '' : formatSeconds(left) })}
         </Txt>
       ) : null}
-      {__DEV__ ? (
+      {__DEV__ && session.transport.simulateOpponentDisconnect ? (
         <Pressable
           accessibilityRole="button"
           onPress={() =>
             down
-              ? session.transport.simulateOpponentReconnect()
-              : session.transport.simulateOpponentDisconnect()
+              ? session.transport.simulateOpponentReconnect?.()
+              : session.transport.simulateOpponentDisconnect?.()
           }
         >
           <Txt size={26} align="center" color={A.faded}>

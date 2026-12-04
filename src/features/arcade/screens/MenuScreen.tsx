@@ -55,7 +55,10 @@ export function MenuScreen({
   onLogout,
   onBack,
   onLink,
+  showFriends,
 }: {
+  /** Dostlar düğmesi (yalnızca gerçek çevrimiçi sunucuda). */
+  showFriends?: boolean;
   player: Player;
   level: AiLevel;
   onLevel: (l: AiLevel) => void;
@@ -63,7 +66,7 @@ export function MenuScreen({
   onLogout: () => void;
   /** Üst çubuktaki "◀": kapak ekranına. */
   onBack?: () => void;
-  onLink: (to: 'profile' | 'shop' | 'scores' | 'how') => void;
+  onLink: (to: 'profile' | 'shop' | 'scores' | 'how' | 'friends') => void;
 }) {
   const [sel, setSel] = useState<Key>('ai');
   const [second, setSecond] = useState(() => randomNickname().toLocaleUpperCase(upperLocale()));
@@ -179,6 +182,14 @@ export function MenuScreen({
             />
           ))}
         </View>
+        {showFriends ? (
+          <PxButton
+            label={t('arcade.menu.links.friends')}
+            variant="secondary"
+            size={24}
+            onPress={() => onLink('friends')}
+          />
+        ) : null}
       </Panel>
 
       <Panel style={portrait ? styles.detailP : styles.detail}>

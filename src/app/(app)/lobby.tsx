@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 
 import { MenuScreen, type MenuChoice } from '@/features/arcade/screens/MenuScreen';
 import { aiOpponent } from '@/features/game/aiOpponent';
+import { social } from '@/services';
 import { newId, randomAvatar } from '@/services/auth';
 import { createAiSession, createHotseatSession } from '@/services/transport/sessions';
 import { useAuthStore } from '@/store/authStore';
@@ -48,6 +49,7 @@ export default function LobbyScreen() {
       level={aiLevel}
       onLevel={setAiLevel}
       onStart={start}
+      showFriends={social !== null}
       onLink={(to) =>
         router.push(
           to === 'how'
@@ -56,7 +58,9 @@ export default function LobbyScreen() {
               ? '/scores'
               : to === 'shop'
                 ? '/shop'
-                : '/profile',
+                : to === 'friends'
+                  ? '/friends'
+                  : '/profile',
         )
       }
       onBack={() => router.replace('/')}

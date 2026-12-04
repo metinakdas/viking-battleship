@@ -8,7 +8,7 @@ import { A } from '@/features/arcade/theme';
 import { summarize } from '@/features/records/score';
 import { t, upperLocale } from '@/i18n';
 import { services } from '@/services';
-import { AuthError, isValidEmail, isValidPassword } from '@/services/auth';
+import { AuthError, checkNickname, isValidEmail, isValidPassword } from '@/services/auth';
 import { useAuthStore } from '@/store/authStore';
 import { useRecordsStore } from '@/store/recordsStore';
 
@@ -45,9 +45,7 @@ export default function Profile() {
       account={
         player.isGuest ? (
           <>
-            <UpgradeForm
-              onSubmit={(input) => upgrade({ ...input, displayName: player.displayName })}
-            />
+            <UpgradeForm initialName={player.displayName} onSubmit={upgrade} />
             <PxButton
               label={t('arcade.profile.logout')}
               variant="secondary"
@@ -85,29 +83,41 @@ export default function Profile() {
 }
 
 function UpgradeForm({
+  initialName,
   onSubmit,
 }: {
-  onSubmit: (input: { email: string; password: string }) => Promise<void>;
+  initialName: string;
+  onSubmit: (input: { displayName: string; email: string; password: string }) => Promise<void>;
 }) {
+  // Misafir adları benzersiz değil; hesapta ad alınmışsa burada değiştirilebilir.
+  const [name, setName] = useState(initialName);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [errors, setErrors] = useState<{ email?: string; password?: string; form?: string }>({});
+  const [errors, setErrors] = useState<{
+    name?: string;
+    email?: string;
+    password?: string;
+    form?: string;
+  }>({});
   const [busy, setBusy] = useState(false);
 
   const submit = async () => {
     const check = {
+      name: checkNickname(name) ? up(t('auth.errors.invalid_nickname')) : undefined,
       email: isValidEmail(email) ? undefined : up(t('auth.errors.invalid_email')),
       password: isValidPassword(password) ? undefined : up(t('auth.errors.weak_password')),
     };
     setErrors(check);
-    if (check.email || check.password) return;
+    if (check.name || check.email || check.password) return;
     setBusy(true);
     try {
-      await onSubmit({ email, password });
+      await onSubmit({ displayName: name, email, password });
     } catch (e) {
       const code = e instanceof AuthError ? e.code : null;
       if (code === 'email_taken' || code === 'invalid_email')
         setErrors({ email: up(t(`auth.errors.${code}`)) });
+      else if (code === 'name_taken' || code === 'invalid_nickname')
+        setErrors({ name: up(t(`auth.errors.${code}`)) });
       else setErrors({ form: up(code ? t(`auth.errors.${code}`) : t('auth.errors.unknown')) });
     } finally {
       setBusy(false);
@@ -122,6 +132,14 @@ function UpgradeForm({
       <Txt size={34} color={A.textSoft}>
         {t('arcade.profile.upgradeText')}
       </Txt>
+      <PxInput
+        label={t('arcade.login.captainName')}
+        placeholder={t('arcade.login.captainName')}
+        value={name}
+        onChangeText={setName}
+        maxLength={16}
+        error={errors.name}
+      />
       <PxInput
         label={t('arcade.login.email')}
         placeholder={t('arcade.login.email')}

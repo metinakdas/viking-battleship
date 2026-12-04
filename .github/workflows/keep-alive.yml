@@ -1,0 +1,41 @@
+# Supabase ücretsiz projeleri 7 gün veritabanı etkinliği olmazsa duraklatılır.
+# Bu iş 3 günde bir profiles tablosuna hafif bir okuma isteği atar.
+#
+# Gerekli GitHub Secrets (Settings → Secrets and variables → Actions):
+#   SUPABASE_URL       ör. https://abcd1234.supabase.co
+#   SUPABASE_ANON_KEY  Supabase'in herkese açık anahtarı (publishable / anon). Gizli anahtar DEĞİL.
+#
+# Not: GitHub, 60 gün hiç commit almayan herkese açık depolarda zamanlanmış işleri kapatır.
+# Kapanırsa Actions sekmesinden tekrar etkinleştirmek yeterli.
+name: Supabase keep-alive
+
+on:
+  schedule:
+    - cron: '0 12 */3 * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::SUPABASE_URL ve SUPABASE_ANON_KEY secret'ları tanımlı değil."
+            exit 1
+          fi
+          status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            --retry 3 --retry-delay 10 --max-time 30 \
+            --header "apikey: ${SUPABASE_ANON_KEY}" \
+            "${SUPABASE_URL%/}/rest/v1/profiles?select=id&limit=1")
+          echo "HTTP ${status}"
+          if [ "$status" -ne 200 ]; then
+            echo "::error::Supabase beklenmeyen yanıt verdi (HTTP ${status})."
+            exit 1
+          fi

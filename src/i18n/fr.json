@@ -30,7 +30,10 @@
       "not_signed_in": "Connecte-toi d'abord.",
       "unknown": "Un problème est survenu. Réessaie.",
       "required": "Ce champ est obligatoire.",
-      "name_taken": "Ce nom de capitaine est pris."
+      "name_taken": "Ce nom de capitaine est pris.",
+      "email_not_confirmed": "Ton e-mail n'est pas encore confirmé. Clique sur le lien reçu.",
+      "confirm_email": "Un lien de confirmation a été envoyé. Connecte-toi après confirmation.",
+      "rate_limited": "Trop de tentatives. Patiente un peu et réessaie."
     }
   },
   "lobby": {
@@ -237,7 +240,9 @@
       "rematch": "▶ REVANCHE",
       "menu": "◀ MENU",
       "score": "SCORE",
-      "newHigh": "NOUVEAU RECORD !"
+      "newHigh": "NOUVEAU RECORD !",
+      "rematchWaiting": "ATTENTE DU RIVAL…",
+      "rematchOffered": "▶ ACCEPTER LA REVANCHE"
     },
     "menu": {
       "title": "CHOIX DU MODE",
@@ -279,7 +284,8 @@
         "profile": "PROFIL",
         "scores": "RECORDS",
         "how": "RÈGLES",
-        "shop": "BOUTIQUE"
+        "shop": "BOUTIQUE",
+        "friends": "AMIS"
       }
     },
     "room": {
@@ -312,7 +318,8 @@
       "title": "RECHERCHE",
       "hint": "ON SCRUTE LES CAPITAINES AU LARGE",
       "elapsed": "ÉCOULÉ {time}",
-      "cancel": "◀ ANNULER"
+      "cancel": "◀ ANNULER",
+      "error": "Serveur injoignable. Réessaie."
     },
     "info": {
       "back": "◀ MENU"
@@ -467,6 +474,41 @@
         "emerald": "CRIQUE ÉMERAUDE",
         "abyss": "ABYSSES",
         "lava": "MER DE LAVE"
+      }
+    },
+    "friends": {
+      "title": "AMIS",
+      "add": "AJOUTER UN AMI",
+      "addPlaceholder": "NOM DU CAPITAINE",
+      "addSubmit": "▶ ENVOYER",
+      "sent": "Demande envoyée.",
+      "incoming": "DEMANDES REÇUES",
+      "outgoing": "DEMANDES ENVOYÉES",
+      "accept": "ACCEPTER",
+      "decline": "REFUSER",
+      "cancel": "ANNULER",
+      "list": "TES AMIS",
+      "empty": "Pas encore d'amis. Envoie une demande avec un nom de capitaine !",
+      "online": "EN LIGNE",
+      "inGame": "EN JEU",
+      "offline": "HORS LIGNE",
+      "chatWith": "AVEC {name}",
+      "pick": "Choisis un ami à gauche pour discuter.",
+      "noMessages": "Pas encore de messages. Dis bonjour !",
+      "remove": "RETIRER L'AMI",
+      "block": "BLOQUER",
+      "blocked": "BLOQUÉS",
+      "unblock": "DÉBLOQUER",
+      "unread": "{n} NOUV.",
+      "guestOnly": "Les amis et messages privés nécessitent un compte. Convertis ton capitaine invité depuis ton profil.",
+      "toProfile": "▶ VOIR LE PROFIL",
+      "offlineBackend": "Le serveur en ligne n'est pas configuré. Les amis ne marchent qu'en ligne.",
+      "errors": {
+        "user_not_found": "Aucun capitaine avec ce nom.",
+        "cannot_add_self": "Tu ne peux pas t’ajouter toi-même.",
+        "user_blocked": "Tu as bloqué ce capitaine.",
+        "account_required": "Il faut un compte pour cela.",
+        "unknown": "Une erreur est survenue. Réessaie."
       }
     }
   }
