@@ -465,29 +465,29 @@ export function LoginScreen({
             shadow={18}
             style={[styles.card, portrait ? styles.quickCardP : styles.quickCard]}
           >
+            {portrait ? null : (
+              <View style={styles.titleBlock}>
+                <Txt
+                  font="press"
+                  size={36}
+                  ls={3}
+                  align="center"
+                  color={A.yellow}
+                  shadow={titleShadow(4).textShadow}
+                  numberOfLines={1}
+                  accessibilityRole="header"
+                >
+                  AMİRAL BATTI
+                </Txt>
+                <Txt size={30} ls={4} color={A.cyan} align="center">
+                  {t('arcade.login.quick.title')}
+                </Txt>
+              </View>
+            )}
             <View style={portrait ? styles.quickTopP : styles.quickLeft}>
-              <AvatarButton phone={false} size={portrait ? 192 : 256} />
+              <AvatarButton phone={false} size={portrait ? 192 : 168} />
             </View>
             <View style={styles.quickRight}>
-              {portrait ? null : (
-                <View style={styles.titleBlock}>
-                  <Txt
-                    font="press"
-                    size={36}
-                    ls={3}
-                    align="center"
-                    color={A.yellow}
-                    shadow={titleShadow(4).textShadow}
-                    numberOfLines={1}
-                    accessibilityRole="header"
-                  >
-                    AMİRAL BATTI
-                  </Txt>
-                  <Txt size={30} ls={4} color={A.cyan} align="center">
-                    {t('arcade.login.quick.title')}
-                  </Txt>
-                </View>
-              )}
               <View style={styles.fieldBlock}>
                 <Txt size={28} lh={1} color={A.muted}>
                   {t('arcade.login.captainName')}
@@ -520,7 +520,7 @@ export function LoginScreen({
                 aria-busy={busy}
                 style={[styles.stretch, styles.playBtn]}
               />
-              {socialDesktop(portrait)}
+              {socialDesktop(true)}
               <View style={styles.links}>
                 <TextLink
                   label={t('arcade.login.quick.haveAccount')}
@@ -730,11 +730,12 @@ const styles = themed(() =>
     centerP: { padding: 20, paddingTop: 120 },
     formCardSocial: { width: 760, gap: 18 },
     formCardSocialP: { width: 680 },
-    quickCard: { width: 1240, flexDirection: 'row', alignItems: 'center', gap: 56 },
+    // Dar tek sütun: arkadaki gemiler kartın iki yanında görünür kalsın.
+    quickCard: { width: 720, paddingVertical: 36, gap: 20 },
     quickCardP: { width: 680, padding: 36, gap: 22 },
-    quickLeft: { width: 420, alignItems: 'center', gap: 28 },
+    quickLeft: { alignItems: 'center' },
     quickTopP: { alignItems: 'center' },
-    quickRight: { flex: 1, alignSelf: 'stretch', gap: 22, justifyContent: 'center' },
+    quickRight: { alignSelf: 'stretch', gap: 18 },
     fieldBlock: { gap: 10 },
     playBtn: { paddingVertical: 26 },
     titleBlock: { gap: 16, alignItems: 'center' },

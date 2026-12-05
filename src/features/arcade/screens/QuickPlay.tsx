@@ -212,7 +212,22 @@ function AvatarChooser({
                 phone ? pressStyle([s.cell, on && s.cellOn]) : hoverable([s.cell, on && s.cellOn])
               }
             >
-              <PixelAvatar avatar={makeAvatar(f, color)} size={cell} />
+              {({ hovered }: { hovered?: boolean }) => (
+                <>
+                  <PixelAvatar avatar={makeAvatar(f, color)} size={cell} />
+                  {/* Masaüstü: fareyle üstüne gelince adı baloncukta (klavyede ad, alttaki satırda). */}
+                  {!phone && hovered ? (
+                    <View style={ds.tipWrap} pointerEvents="none">
+                      <View style={ds.tip}>
+                        <Txt font="press" size={18} color={A.panelSolid} numberOfLines={1}>
+                          {t(`arcade.login.quick.figures.${f}`)}
+                        </Txt>
+                      </View>
+                      <View style={ds.tipArrow} />
+                    </View>
+                  ) : null}
+                </>
+              )}
             </Pressable>
           );
         })}
@@ -397,6 +412,32 @@ const ds = themed(() =>
     chooser: { alignItems: 'center', gap: 22 },
     grid: { flexDirection: 'row', flexWrap: 'wrap' },
     cell: { borderWidth: 6, borderColor: A.line, backgroundColor: A.bgDeep },
+    tipWrap: {
+      position: 'absolute',
+      bottom: '100%',
+      left: -120,
+      right: -120,
+      marginBottom: 14,
+      alignItems: 'center',
+      zIndex: 30,
+    } as object,
+    tip: {
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      backgroundColor: A.text,
+      boxShadow: `0px 0px 0px 3px ${A.yellow}, 6px 6px 0px 3px ${A.bgDeep}`,
+    } as object,
+    tipArrow: {
+      width: 0,
+      height: 0,
+      borderLeftWidth: 10,
+      borderRightWidth: 10,
+      borderTopWidth: 10,
+      borderLeftColor: 'transparent',
+      borderRightColor: 'transparent',
+      borderTopColor: A.yellow,
+      marginTop: 3,
+    },
     cellOn: {
       borderColor: A.yellow,
       transform: [{ translateY: -4 }],
