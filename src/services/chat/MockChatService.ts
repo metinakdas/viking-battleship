@@ -2,6 +2,7 @@ import type { Player } from '@/services/auth';
 import { newId } from '@/services/auth';
 
 import {
+  CHAT_HISTORY_MAX,
   CHAT_MAX_LENGTH,
   CHAT_RATE_MAX,
   CHAT_RATE_WINDOW_MS,
@@ -31,7 +32,7 @@ export class MockChatService implements ChatService {
   private readonly muted = new Set<string>();
   private readonly autoReplies = new Map<string, Player>();
 
-  constructor(private readonly now: () => number = () => Date.now()) {}
+  constructor(protected readonly now: () => number = () => Date.now()) {}
 
   history(channel: string): readonly ChatMessage[] {
     return this.visible(channel);
@@ -120,8 +121,12 @@ export class MockChatService implements ChatService {
     );
   }
 
+  /** Kanal başına yalnızca son CHAT_HISTORY_MAX mesaj tutulur (bellek sınırlı kalsın). */
   protected push(channel: string, message: ChatMessage): void {
-    this.channels.set(channel, [...(this.channels.get(channel) ?? []), message]);
+    this.channels.set(
+      channel,
+      [...(this.channels.get(channel) ?? []), message].slice(-CHAT_HISTORY_MAX),
+    );
     this.notify(channel);
   }
 

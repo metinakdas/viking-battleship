@@ -151,5 +151,4 @@ export const hudShadow = { textShadow: `3px 3px 0px ${A.bgDeep}` };
 /** Arka plan kararması (DIM): giriş 0, kapak 0.3, yerleştirme/savaş 0.55. */
 export const DIM = { login: 0, cover: 0.3, game: 0.55 } as const;
 
-export const STAGE_W = 1920;
-export const STAGE_H = 1080;
+export { STAGE_H, STAGE_W } from './layout';

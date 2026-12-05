@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 
@@ -7,6 +7,7 @@ import { TURN_SECONDS_OPTIONS, type GameSettings } from '@/game';
 import { t, upperLocale } from '@/i18n';
 import { services } from '@/services';
 import type { Player } from '@/services/auth';
+import { CHAT_MAX_LENGTH, ChatError, QUICK_PHRASES, type ChatMessage } from '@/services/chat/types';
 import { RoomError, type Room, type RoomPlayer } from '@/services/room/types';
 
 import { GameHeader, PxSwitch } from '../chrome';
@@ -21,15 +22,28 @@ import {
   useLayout,
   hoverable,
 } from '../kit';
-import { PxChat } from '../PxChat';
+import {
+  M,
+  MButton,
+  MGearButton,
+  MInput,
+  MLabel,
+  MPanel,
+  MScreen,
+  fitPress,
+  mShadow,
+  mTitleShadow,
+} from '../mobile';
+import { PxChat, useChannel } from '../PxChat';
 import { A, DIM, titleShadow, themed } from '../theme';
+import { ChatBubble, SendButton } from './FriendsScreen';
 
 const up = (s: string) => s.toLocaleUpperCase(upperLocale());
 
 /** Oda bekleme salonu: kod + link, iki kaptan, hazır/başlat | oda ayarları + sohbet. */
 export function RoomScreen({ room, me, onLeave }: { room: Room; me: Player; onLeave: () => void }) {
   const isHost = room.hostId === me.id;
-  const { portrait } = useLayout();
+  const { portrait, phone } = useLayout();
   const mine = room.players.find((p) => p.player.id === me.id);
   const other = room.players.find((p) => p.player.id !== me.id) ?? null;
   const allReady = room.players.length === 2 && room.players.every((p) => p.ready);
@@ -80,6 +94,171 @@ export function RoomScreen({ room, me, onLeave }: { room: Room; me: Player; onLe
     }
     await Share.share({ message, url: room.url });
   };
+
+  // Telefon: mobil uygulama düzeni. Hazır/başlat altta sabit; geri oku odadan ayrılır.
+  if (phone) {
+    const turnOptions = TURN_SECONDS_OPTIONS.map((n) => ({
+      value: String(n),
+      label: n === 0 ? t('arcade.room.unlimited') : t('arcade.room.seconds', { n }),
+    }));
+    return (
+      <MScreen
+        title={t('arcade.room.chip', { code: room.code })}
+        onBack={onLeave}
+        backLabel={t('arcade.room.leave')}
+        right={<MGearButton />}
+        dim={DIM.game}
+        footer={
+          <>
+            {notice?.error ? (
+              <Txt size={M.vt.small} color={A.red} accessibilityLiveRegion="polite">
+                {notice.text}
+              </Txt>
+            ) : null}
+            <View style={ps.btnRow}>
+              <MButton
+                label={mine?.ready ? t('arcade.room.unready') : t('arcade.room.ready')}
+                variant={mine?.ready ? 'secondary' : 'primary'}
+                onPress={() => act(() => services.rooms.setReady(room.code, me.id, !mine?.ready))}
+                style={ps.flex}
+                fit
+              />
+              {isHost ? (
+                <MButton
+                  label={t('arcade.room.start')}
+                  disabled={!allReady}
+                  onPress={() => act(() => services.rooms.startGame(room.code, me.id))}
+                  style={ps.flex}
+                  fit
+                />
+              ) : null}
+            </View>
+          </>
+        }
+      >
+        {/* Davet bileti: kod + link, ikisi de tek dokunuşla kopyalanır (simge ✓ olur). */}
+        <MPanel style={ps.ticket}>
+          <MLabel>{t('arcade.room.code')}</MLabel>
+          <View style={ps.codeRow}>
+            <Txt
+              font="press"
+              size={32}
+              ls={4}
+              lh={1.3}
+              color={A.yellow}
+              shadow={mTitleShadow()}
+              selectable
+              numberOfLines={1}
+              accessibilityLabel={`${t('room.code')}: ${room.code.split('').join(' ')}`}
+              style={ps.code}
+            >
+              {room.code}
+            </Txt>
+            <PhoneIconAction
+              label={t('arcade.room.copyCode')}
+              done={copied === 'code'}
+              onPress={() => void copy('code')}
+            />
+          </View>
+          <View style={ps.linkRow}>
+            <LinkIcon />
+            <Txt size={M.vt.body} color={A.textSoft} numberOfLines={1} selectable style={ps.link}>
+              {room.url.replace(/^https?:\/\//, '')}
+            </Txt>
+            <PhoneIconAction
+              label={t('arcade.room.copyLink')}
+              done={copied === 'link'}
+              onPress={() => void copy('link')}
+            />
+          </View>
+        </MPanel>
+        <View style={ps.btnRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('arcade.room.whatsapp')}
+            onPress={whatsapp}
+            style={({ pressed }) => [ps.wa, pressed && ps.waPressed]}
+          >
+            <WhatsAppIcon size={24} />
+            <Txt font="press" size={M.press.label} color="#ffffff">
+              WHATSAPP
+            </Txt>
+          </Pressable>
+          <PhoneIconAction
+            label={t('arcade.room.share')}
+            onPress={() => void share()}
+            icon="share"
+            big
+          />
+        </View>
+        {notice && !notice.error ? (
+          <Txt size={M.vt.body} color={A.cyan} role="status">
+            {notice.text}
+          </Txt>
+        ) : null}
+
+        <MPanel>
+          <MLabel>{t('arcade.room.mobile.players')}</MLabel>
+          <View style={ps.btnRow}>
+            {[mine ?? null, other].map((rp, i) => (
+              <SlotPhone
+                key={rp?.player.id ?? `empty-${i}`}
+                entry={rp}
+                isHost={rp?.player.id === room.hostId}
+                canKick={isHost && rp !== null && rp.player.id !== me.id}
+                onKick={() =>
+                  rp && act(() => services.rooms.kickPlayer(room.code, me.id, rp.player.id))
+                }
+              />
+            ))}
+          </View>
+        </MPanel>
+
+        <MPanel>
+          <MLabel>{t('arcade.room.settings')}</MLabel>
+          <PhoneOptions
+            label={up(t('room.extraShot'))}
+            enabled={isHost}
+            value={room.settings.extraShotOnHit ? 'on' : 'off'}
+            options={[
+              { value: 'on', label: t('arcade.settings.on') },
+              { value: 'off', label: t('arcade.settings.off') },
+            ]}
+            onChange={(v) => patch({ extraShotOnHit: v === 'on' })}
+          />
+          <PhoneOptions
+            label={up(t('room.turnTime'))}
+            enabled={isHost}
+            value={String(room.settings.turnSeconds)}
+            options={turnOptions}
+            onChange={(v) => patch({ turnSeconds: Number(v) })}
+          />
+          <PhoneOptions
+            label={up(t('room.timeout'))}
+            enabled={isHost}
+            value={room.settings.timeoutPolicy}
+            options={[
+              { value: 'randomShot', label: up(t('room.randomShot')) },
+              { value: 'skipTurn', label: up(t('room.skipTurn')) },
+            ]}
+            onChange={(v) => patch({ timeoutPolicy: v as GameSettings['timeoutPolicy'] })}
+          />
+          {isHost ? null : (
+            <Txt size={M.vt.small} color={A.muted}>
+              {up(t('room.onlyHost'))}
+            </Txt>
+          )}
+        </MPanel>
+
+        <MPanel>
+          <MLabel>{t('arcade.chat.tab')}</MLabel>
+          <RoomChatPhone channel={room.code} me={me} opponent={other?.player ?? null} />
+        </MPanel>
+
+        <MButton label={t('arcade.room.leave')} variant="danger" onPress={onLeave} />
+      </MScreen>
+    );
+  }
 
   const body = (
     <>
@@ -350,11 +529,11 @@ function LinkIcon() {
 }
 
 /** Piksel WhatsApp simgesi: yeşil konuşma balonu + beyaz telefon. */
-function WhatsAppIcon() {
+function WhatsAppIcon({ size = 34 }: { size?: number }) {
   return (
     <Svg
-      width={34}
-      height={34}
+      width={size}
+      height={size}
       viewBox="0 0 17 17"
       {...({ shapeRendering: 'crispEdges' } as Record<string, string>)}
     >
@@ -568,5 +747,424 @@ const styles = themed(() =>
     },
     optOn: { backgroundColor: A.yellow, borderColor: A.yellowHi },
     divider: { height: 4, backgroundColor: A.lineDim },
+  }),
+);
+
+/* ───────────── Telefon ───────────── */
+
+/** Telefon simge düğmesi (kopyala/paylaş): 48 px kare, başarıda ✓. */
+function PhoneIconAction({
+  label,
+  onPress,
+  done,
+  big,
+  icon = 'copy',
+}: {
+  label: string;
+  onPress: () => void;
+  done?: boolean;
+  /** WhatsApp düğmesinin yanında: düğme boyu (54). */
+  big?: boolean;
+  icon?: 'copy' | 'share';
+}) {
+  const box = big ? 54 : M.hit;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={done ? t('arcade.room.copied') : label}
+      onPress={onPress}
+      style={({ pressed }) => [
+        ps.iconAct,
+        { width: box, height: box },
+        done && ps.iconDone,
+        pressed && ps.pressed,
+      ]}
+    >
+      <PixelGlyph kind={done ? 'check' : icon} size={big ? 24 : 20} />
+    </Pressable>
+  );
+}
+
+/**
+ * Oda ayarı seçenekleri (radyo): en çok 3 seçenek tek satırda, fazlası sarar. Kurucu değilse
+ * seçili olan sarı kalır, diğerleri düz soluk renkte (saydamlık yok) ve dokunulmaz.
+ */
+function PhoneOptions({
+  label,
+  enabled,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  enabled: boolean;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (v: string) => void;
+}) {
+  const wrap = options.length > 3;
+  return (
+    <View style={ps.field}>
+      <Txt size={M.vt.body} lh={1} color={A.text}>
+        {label}
+      </Txt>
+      <View style={ps.options} role="radiogroup" aria-label={label}>
+        {options.map((o) => {
+          const on = o.value === value;
+          return (
+            <Pressable
+              key={o.value}
+              role="radio"
+              aria-checked={on}
+              aria-disabled={!enabled}
+              disabled={!enabled}
+              accessibilityLabel={o.label}
+              onPress={() => onChange(o.value)}
+              style={({ pressed }) => [
+                ps.opt,
+                wrap ? ps.optWrap : ps.flex,
+                on && ps.optOn,
+                !enabled && !on && ps.optOff,
+                pressed && enabled && ps.pressed,
+              ]}
+            >
+              <Txt
+                size={M.vt.body}
+                lh={1}
+                align="center"
+                color={on ? A.ink : enabled ? A.text : A.muted}
+              >
+                {o.label}
+              </Txt>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+function SlotPhone({
+  entry,
+  isHost,
+  canKick,
+  onKick,
+}: {
+  entry: RoomPlayer | null;
+  isHost: boolean;
+  canKick: boolean;
+  onKick: () => void;
+}) {
+  const blink = useBlink(600);
+  const [w, setW] = useState(0);
+  if (!entry) {
+    const label = t('arcade.room.waiting');
+    return (
+      <View style={[ps.slot, ps.slotEmpty]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+        <Txt
+          font="press"
+          size={fitPress(label.split(' '), w - 24, 12, 8)}
+          lh={1.5}
+          align="center"
+          color={blink ? A.muted : A.faded}
+        >
+          {label}
+        </Txt>
+        <Txt size={M.vt.small} lh={1} align="center" color={A.muted}>
+          {t('arcade.room.waitingHint')}
+        </Txt>
+      </View>
+    );
+  }
+  const { player, ready } = entry;
+  return (
+    <View
+      style={[ps.slot, ready && { borderColor: A.yellow }]}
+      onLayout={(e) => setW(e.nativeEvent.layout.width)}
+    >
+      <PixelArtView art="emblem" width={48} height={42} />
+      <Txt
+        font="press"
+        size={fitPress(up(player.displayName).split(' '), w - 24, 12, 8)}
+        lh={1.4}
+        align="center"
+        numberOfLines={2}
+      >
+        {up(player.displayName)}
+      </Txt>
+      <View style={ps.tags}>
+        {isHost ? <PhoneTag label={t('arcade.room.host')} color={A.yellow} /> : null}
+        {player.isGuest ? <PhoneTag label={t('arcade.room.guest')} color={A.muted} /> : null}
+      </View>
+      <Txt size={M.vt.body} lh={1} color={ready ? A.yellow : A.muted}>
+        {ready ? t('arcade.room.isReady') : t('arcade.room.notReady')}
+      </Txt>
+      {canKick ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={onKick}
+          style={({ pressed }) => [ps.kick, pressed && ps.pressed]}
+        >
+          <Txt size={M.vt.body} lh={1} color={A.red}>
+            {t('arcade.room.kick')}
+          </Txt>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function PhoneTag({ label, color }: { label: string; color: string }) {
+  return (
+    <View style={[ps.tag, { borderColor: color }]}>
+      <Txt size={M.vt.small} lh={1} color={color === A.yellow ? A.text : color}>
+        {label}
+      </Txt>
+    </View>
+  );
+}
+
+/** Oda sohbeti (telefon): balonlar, hızlı ifadeler (yatay kayar), sessize alma, mesaj kutusu. */
+function RoomChatPhone({
+  channel,
+  me,
+  opponent,
+}: {
+  channel: string;
+  me: Player;
+  opponent: Player | null;
+}) {
+  const messages = useChannel(channel);
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | undefined>();
+  const [muted, setMuted] = useState(() => (opponent ? services.chat.isMuted(opponent.id) : false));
+  const scroll = useRef<ScrollView>(null);
+  useEffect(() => {
+    scroll.current?.scrollToEnd({ animated: false });
+  }, [messages.length]);
+
+  const send = (raw: string) => {
+    try {
+      services.chat.sendMessage(channel, me, raw);
+      setText('');
+      setError(undefined);
+    } catch (e) {
+      setError(up(e instanceof ChatError ? t(`chat.errors.${e.code}`) : t('auth.errors.unknown')));
+    }
+  };
+  const toggleMute = () => {
+    if (!opponent) return;
+    if (muted) services.chat.unmute(opponent.id);
+    else services.chat.mute(opponent.id);
+    setMuted(!muted);
+  };
+
+  return (
+    <View style={ps.chat}>
+      <ScrollView
+        ref={scroll}
+        style={ps.chatList}
+        contentContainerStyle={ps.chatBody}
+        nestedScrollEnabled
+        accessibilityLabel={t('chat.title')}
+      >
+        {messages.length === 0 ? (
+          <Txt size={M.vt.body} color={A.muted}>
+            {t('chat.empty')}
+          </Txt>
+        ) : (
+          messages.map((m) => <PhoneLine key={m.id} m={m} me={me} />)
+        )}
+      </ScrollView>
+      {muted && opponent ? (
+        <Txt size={M.vt.small} color={A.muted}>
+          {t('chat.muted', { name: opponent.displayName })}
+        </Txt>
+      ) : null}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={ps.quickStrip}
+        contentContainerStyle={ps.quickBody}
+        keyboardShouldPersistTaps="handled"
+      >
+        {QUICK_PHRASES.map((q) => (
+          <QuickPhone
+            key={q}
+            label={t(`chat.quick.${q}`)}
+            onPress={() => send(t(`chat.quick.${q}`))}
+          />
+        ))}
+        {opponent ? (
+          <QuickPhone
+            label={muted ? t('arcade.chat.unmute') : t('arcade.chat.mute')}
+            onPress={toggleMute}
+            dim
+          />
+        ) : null}
+      </ScrollView>
+      <View style={ps.inputRow}>
+        <MInput
+          label={t('chat.placeholder')}
+          placeholder={t('arcade.chat.placeholder')}
+          value={text}
+          onChangeText={(v) => {
+            setText(v);
+            setError(undefined);
+          }}
+          maxLength={CHAT_MAX_LENGTH}
+          error={error}
+          returnKeyType="send"
+          submitBehavior="submit"
+          blurOnSubmit={false}
+          onSubmitEditing={() => send(text)}
+          style={ps.flex}
+        />
+        <SendButton disabled={!text.trim()} onPress={() => send(text)} />
+      </View>
+    </View>
+  );
+}
+
+function PhoneLine({ m, me }: { m: ChatMessage; me: Player }) {
+  if (m.kind === 'system') {
+    const params = { ...m.params };
+    if (params.ship) params.ship = t(`ships.${params.ship as 'galleon'}`);
+    return (
+      <Txt size={M.vt.small} lh={1.05} align="center" color={A.muted}>
+        {`* ${t(`chat.system.${m.key}`, params)}`}
+      </Txt>
+    );
+  }
+  const mine = m.from.id === me.id;
+  return <ChatBubble mine={mine} text={m.text} from={mine ? undefined : up(m.from.displayName)} />;
+}
+
+function QuickPhone({
+  label,
+  onPress,
+  dim,
+}: {
+  label: string;
+  onPress: () => void;
+  dim?: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [ps.quick, pressed && ps.pressed]}
+    >
+      <Txt size={M.vt.body} lh={1} color={dim ? A.muted : A.periwinkle} numberOfLines={1}>
+        {label}
+      </Txt>
+    </Pressable>
+  );
+}
+
+const ps = themed(() =>
+  StyleSheet.create({
+    flex: { flex: 1, minWidth: 0 },
+    btnRow: { flexDirection: 'row', gap: 10 },
+    ticket: { borderStyle: 'dashed' },
+    codeRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    code: { flex: 1, minWidth: 0, writingDirection: 'ltr' },
+    linkRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingTop: 12,
+      borderTopWidth: 2,
+      borderColor: A.lineDim,
+    },
+    link: { flex: 1, minWidth: 0 },
+    iconAct: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: M.border,
+      borderColor: A.line,
+      backgroundColor: A.input,
+      boxShadow: `0px 3px 0px ${A.bgDeep}`,
+    },
+    iconDone: { borderColor: '#1f9d55' },
+    pressed: { transform: [{ translateY: 2 }], boxShadow: 'none', borderColor: A.yellow },
+    wa: {
+      flex: 1,
+      minHeight: 54,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 10,
+      backgroundColor: '#25d366',
+      borderWidth: M.border,
+      borderColor: '#7dffb0',
+      boxShadow: `0px 5px 0px #128c4a, 0px 8px 0px ${A.bgDeep}`,
+      marginBottom: 8,
+    },
+    waPressed: { transform: [{ translateY: 4 }], boxShadow: 'none' },
+    slot: {
+      flex: 1,
+      minWidth: 0,
+      minHeight: 168,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      padding: 10,
+      borderWidth: M.border,
+      borderColor: A.line,
+      backgroundColor: A.input,
+    },
+    slotEmpty: { borderStyle: 'dashed', borderColor: A.lineDim },
+    tags: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
+    tag: { borderWidth: 2, paddingVertical: 3, paddingHorizontal: 6 },
+    kick: {
+      minHeight: M.touch,
+      alignSelf: 'stretch',
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 2,
+      borderColor: A.red,
+      paddingHorizontal: 6,
+    },
+    field: { gap: 8 },
+    options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    opt: {
+      minHeight: M.hit,
+      paddingHorizontal: 6,
+      paddingVertical: 6,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: M.border,
+      borderColor: A.line,
+      backgroundColor: A.input,
+    },
+    optWrap: { flexGrow: 1, flexBasis: '30%' },
+    optOn: {
+      backgroundColor: A.yellow,
+      borderColor: A.yellowHi,
+      boxShadow: `0px 3px 0px ${A.orangeSh}`,
+    },
+    optOff: { backgroundColor: A.slot, borderColor: A.lineDim },
+    chat: { gap: 10 },
+    chatList: {
+      height: 220,
+      borderWidth: M.border,
+      borderColor: A.lineDim,
+      backgroundColor: A.input,
+    },
+    chatBody: { padding: 10, gap: 8, flexGrow: 1, justifyContent: 'flex-end' },
+    quickStrip: { flexGrow: 0 },
+    quickBody: { gap: 8, paddingBottom: 3 },
+    quick: {
+      minHeight: M.touch,
+      justifyContent: 'center',
+      paddingHorizontal: 12,
+      borderWidth: M.border,
+      borderColor: A.lineDim,
+      backgroundColor: A.input,
+      boxShadow: mShadow(2),
+    },
+    inputRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   }),
 );

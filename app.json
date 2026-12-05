@@ -23,6 +23,8 @@
       "output": "single",
       "favicon": "./assets/favicon.png",
       "name": "Amiral Battı",
+      "lang": "tr",
+      "description": "Retro piksel amiral battı: CPU'ya ya da çevrimiçi rakiplere karşı deniz savaşı.",
       "backgroundColor": "#07071c",
       "themeColor": "#07071c"
     },

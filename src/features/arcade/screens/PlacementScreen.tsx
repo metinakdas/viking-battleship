@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { coordLabel, FLEET, shipCells, type Coord, type Fleet, type ShipType } from '@/game';
 import {
@@ -24,13 +25,45 @@ import { useWallet } from '@/store/walletStore';
 
 import type { GridShip } from '../canvas/pixelGrid';
 import { GameHeader } from '../chrome';
-import { GridBoard, GridInFlow } from '../GridBoard';
-import { Chip, Panel, PixelArtView, PxButton, Stage, stageLayout, Txt } from '../kit';
+import { GridBoard, GridInFlow, PhoneGrid, phoneCell, phoneGridHeight } from '../GridBoard';
+import { Chip, deviceEnv, Panel, PixelArtView, PxButton, Stage, stageLayout, Txt } from '../kit';
+import { fitPress, M, MButton, mPress, MScreen } from '../mobile';
 import { A, DIM, themed } from '../theme';
 
 const CELL = 68; // tasarım: 680 px ızgara
 const P_CELL = 58; // mobil (720 px tuval): 580 px ızgara
 const GRID = { left: 120, top: 268, size: 680 };
+
+/* Telefon (css px): tahta dışındaki sabit yükseklikler. */
+const P_STATUS_H = 58;
+const P_TILE_H = 52;
+const P_FLEET_H = 2 * P_TILE_H + 8;
+/** Alt alan: üst boşluk + birincil düğme (54) + gölge payı (8) + alt boşluk. */
+const P_FOOTER_H = M.gap + 54 + 8 + M.gap;
+const P_GAP = 12;
+
+/**
+ * Telefon: tahtanın hücresi. Ekran genişliğini doldurur; kısa ekranda filo, düğmeler ve alt
+ * düğme de görünsün diye küçülür (en az 24 px; daha kısa ekranda gövde kayar).
+ */
+function phonePlacementCell(width: number, height: number, insetsV: number): number {
+  const byWidth = phoneCell(width - 2 * M.pad);
+  const rest =
+    insetsV +
+    M.appBar +
+    M.border +
+    2 * M.pad +
+    P_STATUS_H +
+    P_FLEET_H +
+    (M.hit + 4) +
+    P_FOOTER_H +
+    4 * P_GAP +
+    phoneGridHeight(0);
+  return Math.max(24, Math.min(byWidth, Math.floor((height - rest) / 10)));
+}
+
+/** Simge ile kelime ayrı satıra düşmesin ("↻ DÖNDÜR"). */
+const nbsp = (s: string) => s.replace(/^(\S) /, '$1\u00a0');
 
 export type PlacementScreenProps = {
   /** Üst çubuktaki mod etiketi ("TEK OYUNCU · CPU"); tıklanınca mod menüsü. */
@@ -59,10 +92,14 @@ export function PlacementScreen({
   const [state, dispatch] = useReducer(placementReducer, initialPlacement);
   const [hover, setHover] = useState<Coord | null>(null);
   const { width, height } = useWindowDimensions();
-  const { portrait, k } = stageLayout(width, height);
+  const { portrait, k, phone } = stageLayout(width, height, deviceEnv(width, height));
+  const insets = useSafeAreaInsets();
+  const pCell = phonePlacementCell(width, height, insets.top + insets.bottom);
   const cell = portrait ? P_CELL : CELL;
+  // Ekrandaki hücre boyu (css px): telefonda tuval yok.
+  const cellPx = phone ? pCell : cell * k;
   const { drag, ghost, rootRef, boardRef, boardPan, listPan, measure, shouldSuppressPress } =
-    useBoardDrag({ state, dispatch, cellSize: cell * k, gridOffset: 0 });
+    useBoardDrag({ state, dispatch, cellSize: cellPx, gridOffset: 0, touchLift: phone });
 
   usePlacementKeys(state, dispatch);
   const { equipped } = useWallet();
@@ -221,10 +258,113 @@ export function PlacementScreen({
         style={[styles.floating, { transform: ghost.getTranslateTransform() }]}
       >
         <View style={drag.orientation === 'vertical' ? { transform: [{ rotate: '90deg' }] } : null}>
-          <PixelArtView art={dragArt} width={FLOAT_ART[dragArt] * cell * k} height={cell * k} />
+          <PixelArtView art={dragArt} width={FLOAT_ART[dragArt] * cellPx} height={cellPx} />
         </View>
       </Animated.View>
     ) : null;
+
+  if (phone) {
+    // Telefon: üst çubuk, durum satırı, ekran genişliğinde tahta, filo kartları, kontroller;
+    // "SAVAŞA HAZIRIM" altta sabit.
+    const rotL = nbsp(t('arcade.placement.rotate'));
+    const randL = t('arcade.placement.random');
+    const clearL = t('arcade.placement.clear');
+    const labels = [rotL, randL, clearL];
+    const bfs = fitPress(labels, (width - 2 * M.pad - 16) / 3 - 2 * M.border - 10);
+    const status = note
+      ? note
+      : complete
+        ? t('arcade.placement.mobile.done')
+        : t('arcade.placement.mobile.hint');
+    return (
+      <View ref={rootRef} style={styles.root} onLayout={measure}>
+        <MScreen
+          title={title ?? t('arcade.steps.placement')}
+          onBack={onBack}
+          right={
+            <View
+              style={ps.counter}
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={FLEET.length}
+              aria-valuenow={placed}
+              accessibilityLabel={t('arcade.placement.fleet')}
+            >
+              <Txt font="press" size={M.press.label} color={A.yellow}>
+                {placed + '/' + FLEET.length}
+              </Txt>
+            </View>
+          }
+          dim={DIM.game}
+          contentStyle={ps.body}
+          footer={
+            <MButton
+              label={t('arcade.placement.readyButton')}
+              disabled={!complete}
+              onPress={() => onReady(state.fleet)}
+            />
+          }
+        >
+          <View style={ps.status}>
+            {title ? null : (
+              <Txt size={M.vt.small} lh={1.1} color={A.muted} numberOfLines={1}>
+                {t('arcade.placement.opponent', { name: opponentName })}
+                <Txt size={M.vt.small} color={opponentReady ? A.yellow : A.muted}>
+                  {opponentReady ? t('arcade.placement.ready') : t('arcade.placement.waiting')}
+                </Txt>
+              </Txt>
+            )}
+            <Txt
+              size={M.vt.small}
+              lh={1.05}
+              color={note ? A.red : complete ? A.yellow : A.textSoft}
+              numberOfLines={2}
+              accessibilityLiveRegion="polite"
+            >
+              {status}
+            </Txt>
+          </View>
+          <PhoneGrid cell={pCell} {...gridProps} />
+          <View style={ps.fleet}>
+            {FLEET.map(({ ship, size }) => (
+              <GestureDetector key={ship} gesture={listPan(ship)}>
+                <View style={ps.tileBox}>
+                  <FleetTile
+                    ship={ship}
+                    size={size}
+                    placed={isPlaced(state.fleet, ship)}
+                    dragging={drag?.ship === ship}
+                    selected={state.selected === ship}
+                    onPress={() => dispatch({ type: 'select', ship })}
+                  />
+                </View>
+              </GestureDetector>
+            ))}
+          </View>
+          <View style={ps.controls}>
+            <CtlButton
+              label={rotL}
+              size={bfs}
+              disabled={!state.selected}
+              onPress={() => dispatch({ type: 'rotate' })}
+            />
+            <CtlButton
+              label={randL}
+              size={bfs}
+              onPress={() => dispatch({ type: 'random', seed: Date.now() })}
+            />
+            <CtlButton
+              label={clearL}
+              size={bfs}
+              disabled={state.fleet.length === 0}
+              onPress={() => dispatch({ type: 'clear' })}
+            />
+          </View>
+        </MScreen>
+        {floating}
+      </View>
+    );
+  }
 
   if (portrait) {
     // Mobil (dikey): başlık + sayaç, büyük ızgara, iki sütun filo, kontroller, hazır.
@@ -400,6 +540,100 @@ function FleetRow({
   );
 }
 
+/** Telefon kontrol düğmesi (DÖNDÜR / RASTGELE / TEMİZLE): tek satır, sığacak boyda yazı. */
+function CtlButton({
+  label,
+  size,
+  disabled = false,
+  onPress,
+}: {
+  label: string;
+  size: number;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <MButton
+      variant="secondary"
+      style={ps.ctl}
+      disabled={disabled}
+      onPress={onPress}
+      accessibilityLabel={label}
+    >
+      <Txt
+        {...mPress(size)}
+        lh={1.3}
+        align="center"
+        numberOfLines={1}
+        color={disabled ? A.faded : A.text}
+      >
+        {label}
+      </Txt>
+    </MButton>
+  );
+}
+
+/** Telefon filo kartı: gemi resmi + ad (+ ✓). Seçili/sürüklenen sarı kenarlı. */
+function FleetTile({
+  ship,
+  size,
+  placed,
+  dragging,
+  selected,
+  onPress,
+}: {
+  ship: ShipType;
+  size: number;
+  placed: boolean;
+  dragging: boolean;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const active = dragging || selected;
+  const name = t(`ships.${ship}`).toLocaleUpperCase(upperLocale());
+  const state = dragging
+    ? t('arcade.placement.dragging')
+    : placed
+      ? '✓'
+      : selected
+        ? t('arcade.placement.selected')
+        : null;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      aria-selected={selected}
+      accessibilityLabel={`${name}, ${t('arcade.placement.cells', { n: size })}${state ? `, ${state}` : ''}`}
+      style={({ pressed }) => [
+        ps.tile,
+        placed && !active && ps.tilePlaced,
+        active && ps.tileActive,
+        pressed && ps.tilePressed,
+      ]}
+    >
+      <View style={[ps.tileArt, placed && !active && { opacity: 0.55 }]}>
+        <PixelArtView art={ship} width={size * 12} height={12} />
+      </View>
+      <View style={ps.tileName}>
+        <Txt
+          size={M.vt.small}
+          lh={1}
+          numberOfLines={1}
+          color={placed && !active ? A.muted : A.text}
+          style={{ flexShrink: 1 }}
+        >
+          {name}
+        </Txt>
+        {placed ? (
+          <Txt size={M.vt.small} lh={1} color={A.yellow} aria-hidden>
+            ✓
+          </Txt>
+        ) : null}
+      </View>
+    </Pressable>
+  );
+}
+
 /** Gemi tahtaya konunca, taşınınca ya da dönünce tok bir "yerleşti" sesi (ilk çizimde değil). */
 function usePlaceSound(fleet: Fleet) {
   const prev = useRef<Fleet | null>(null);
@@ -492,5 +726,42 @@ const styles = themed(() =>
       boxShadow: `0px 8px 0px ${A.orangeSh}`,
     },
     floating: { position: 'absolute', left: 0, top: 0 },
+  }),
+);
+
+/** Telefon stilleri (css px). */
+const ps = themed(() =>
+  StyleSheet.create({
+    body: { gap: P_GAP },
+    counter: {
+      height: M.touch,
+      minWidth: M.touch,
+      paddingHorizontal: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: M.border,
+      borderColor: A.yellow,
+      backgroundColor: A.input,
+    },
+    status: { height: P_STATUS_H, justifyContent: 'center', gap: 2 },
+    fleet: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, height: P_FLEET_H },
+    tileBox: { flexGrow: 1, flexBasis: '30%', height: P_TILE_H },
+    tile: {
+      flex: 1,
+      justifyContent: 'center',
+      gap: 6,
+      paddingHorizontal: 8,
+      borderWidth: M.border,
+      borderColor: A.line,
+      backgroundColor: A.input,
+      boxShadow: `0px 3px 0px ${A.bgDeep}`,
+    },
+    tilePlaced: { borderColor: A.lineDim, boxShadow: 'none' },
+    tileActive: { borderColor: A.yellow, backgroundColor: A.slot },
+    tilePressed: { transform: [{ translateY: 2 }], boxShadow: 'none' },
+    tileArt: { height: 12, flexDirection: 'row' },
+    tileName: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    controls: { flexDirection: 'row', gap: 8 },
+    ctl: { flex: 1, paddingHorizontal: 4 },
   }),
 );

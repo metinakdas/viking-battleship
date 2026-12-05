@@ -475,6 +475,8 @@ describe('atış', () => {
   });
 
   it('teslim olma ve bağlantı kopması', async () => {
+    // Tek atış yapılmadan biten maç istatistiğe yazılmaz; burada maç başlamış olsun.
+    await fire(a, id, 9, 9);
     expect(
       (await as<{ r: boolean }>(b, 'select public.claim_disconnect_win($1) as r', [id]))[0]!.r,
     ).toBe(false);
@@ -757,5 +759,266 @@ describe('temizlik', () => {
   it('istemci temizlik fonksiyonunu çağıramaz', async () => {
     const a = await signUp('Alfa');
     await expectError(as(a, 'select public.cleanup_old_matches()'), /permission denied/);
+  });
+});
+
+describe('güvenlik sıkılaştırması', () => {
+  /** updated_at tetikleyicisini atlayarak maçın zamanını geri alır. */
+  async function backdateMatch(id: string, interval: string) {
+    await admin('alter table public.matches disable trigger matches_touch_updated_at');
+    await admin(`update public.matches set updated_at = now() - $2::interval where id = $1`, [
+      id,
+      interval,
+    ]);
+    await admin('alter table public.matches enable trigger matches_touch_updated_at');
+  }
+
+  async function befriend(a: User, b: User, bName: string) {
+    await as(a, 'select public.send_friend_request($1)', [bName]);
+    const id = (await admin<{ id: string }>('select id from public.friendships'))[0]!.id;
+    await as(b, 'select public.respond_friend_request($1, true)', [id]);
+  }
+
+  const dm = (from: User, to: User, content: string) =>
+    as(from, 'insert into public.messages (receiver_id, content) values ($1, $2)', [
+      to.id,
+      content,
+    ]);
+
+  it('fonksiyon yetkileri izin listesiyle aynı; sonradan eklenen fonksiyon kapalı başlar', async () => {
+    const executable = async (role: string) =>
+      (
+        await admin<{ name: string }>(
+          `select n.nspname || '.' || p.proname as name from pg_proc p
+           join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname in ('public', 'private') and has_function_privilege($1, p.oid, 'execute')
+           order by 1`,
+          [role],
+        )
+      ).map((r) => r.name);
+    expect(await executable('anon')).toEqual(['public.is_username_available']);
+    expect(await executable('authenticated')).toEqual(
+      [
+        'private.are_friends',
+        'public.block_user',
+        'public.can_use_realtime_topic',
+        'public.claim_disconnect_win',
+        'public.claim_timeout',
+        'public.find_match',
+        'public.heartbeat',
+        'public.is_guest_session',
+        'public.is_match_player',
+        'public.is_username_available',
+        'public.leave_queue',
+        'public.make_move',
+        'public.place_ships',
+        'public.remove_friendship',
+        'public.request_rematch',
+        'public.resign_match',
+        'public.respond_friend_request',
+        'public.send_friend_request',
+        'public.set_username',
+        'public.upgrade_profile',
+      ].sort(),
+    );
+
+    await admin(
+      'create function public.tmp_probe() returns integer language sql as $$ select 1 $$',
+    );
+    const probe = await admin<{ anon: boolean; auth: boolean }>(
+      `select has_function_privilege('anon', 'public.tmp_probe()', 'execute') as anon,
+              has_function_privilege('authenticated', 'public.tmp_probe()', 'execute') as auth`,
+    );
+    await admin('drop function public.tmp_probe()');
+    expect(probe[0]).toEqual({ anon: false, auth: false });
+  });
+
+  it('arkadaşlık grafiği RPC ile sorgulanamaz; mesaj yetkisi çalışmaya devam eder', async () => {
+    const a = await signUp('Astrid');
+    const b = await signUp('Bjorn');
+    const c = await signUp('Gama');
+    await befriend(a, b, 'Bjorn');
+    await expectError(
+      as(c, 'select public.are_friends($1, $2)', [a.id, b.id]),
+      /does not exist|permission denied/,
+    );
+    await dm(a, b, 'hey');
+    await expectError(dm(c, a, 'hey'), /row-level security/);
+  });
+
+  it('özel mesaj hız sınırı: dakikada 20', async () => {
+    const a = await signUp('Astrid');
+    const b = await signUp('Bjorn');
+    await befriend(a, b, 'Bjorn');
+    for (let i = 0; i < 20; i += 1) await dm(a, b, `m${i}`);
+    await expectError(dm(a, b, 'fazla'), 'rate_limited');
+    expect(await admin('select id from public.messages')).toHaveLength(20);
+    // Karşı taraf etkilenmez.
+    await dm(b, a, 'ok');
+  });
+
+  it('arkadaşlık işlemleri hız sınırı', async () => {
+    const a = await signUp('Astrid');
+    await signUp('Bjorn');
+    await admin(
+      `insert into private.rate_limits (user_id, action, window_start, hits)
+       values ($1, 'friendship', date_bin('1 hour', now(), timestamptz '2000-01-01 00:00:00+00'), 60)`,
+      [a.id],
+    );
+    await expectError(as(a, 'select public.send_friend_request($1)', ['Bjorn']), 'rate_limited');
+    expect(await admin('select * from public.friendships')).toEqual([]);
+    // İstemci sayaç tablosunu göremez.
+    await expectError(as(a, 'select * from private.rate_limits'), /permission denied/);
+  });
+
+  it('maç açma hız sınırı: saatte 30 maç', async () => {
+    const a = await signUp('Alfa');
+    const b = await signUp('Beta');
+    await admin(
+      `insert into public.matches (player1_id, player2_id, current_turn, first_player_id, status, finish_reason)
+       select $1, $2, $1, $1, 'finished', 'resign' from generate_series(1, 30)`,
+      [a.id, b.id],
+    );
+    await expectError(as(a, 'select public.find_match()'), 'rate_limited');
+    await admin(`update public.matches set created_at = now() - interval '2 hours'`);
+    await pair(a, b);
+  });
+
+  it('süresi dolmuş turda atış reddedilir (2 sn pay)', async () => {
+    const a = await signUp('Alfa');
+    const b = await signUp('Beta');
+    const id = await pair(a, b);
+    await place(a, id, FLEET_A);
+    await place(b, id, FLEET_A);
+    await admin(
+      `update public.matches set turn_ends_at = now() - interval '10 minutes' where id = $1`,
+      [id],
+    );
+    await expectError(fire(a, id, 5, 5), 'turn_expired');
+    await admin(
+      `update public.matches set turn_ends_at = now() - interval '1 second' where id = $1`,
+      [id],
+    );
+    expect((await fire(a, id, 5, 5)).result).toBe('miss');
+  });
+
+  it('atış yapılmadan biten maç istatistiğe yazılmaz', async () => {
+    const a = await signUp('Alfa');
+    const g = await signUp('Misafir', { guest: true });
+    const id = await pair(a, g);
+    await as(g, 'select public.resign_match($1)', [id]);
+    expect(await match(id)).toMatchObject({ winner_id: a.id, finish_reason: 'resign' });
+    expect(await profile(a)).toMatchObject({ wins: 0, losses: 0 });
+    expect(await profile(g)).toMatchObject({ wins: 0, losses: 0 });
+  });
+
+  it('rövanş: süresi geçince ve oyunculardan biri başka maçtayken açılmaz', async () => {
+    const a = await signUp('Alfa');
+    const b = await signUp('Beta');
+    const c = await signUp('Gama');
+    const m1 = await pair(a, b);
+    await as(a, 'select public.resign_match($1)', [m1]);
+    const first = await as<{ r: string | null }>(a, 'select public.request_rematch($1) as r', [m1]);
+    expect(first[0]!.r).toBeNull();
+
+    // A başka bir maça geçti: B'nin kabulü zorla maç açmaz.
+    const m2 = await pair(a, c);
+    await expectError(as(b, 'select public.request_rematch($1)', [m1]), 'player_busy');
+    await as(a, 'select public.resign_match($1)', [m2]);
+
+    // Pencere doldu: günler sonra kabul edilemez; tekrar istemek pencereyi uzatmaz.
+    await backdateMatch(m1, '20 days');
+    await expectError(as(a, 'select public.request_rematch($1)', [m1]), 'rematch_expired');
+    await expectError(as(b, 'select public.request_rematch($1)', [m1]), 'rematch_expired');
+    expect(await admin(`select id from public.matches where status <> 'finished'`)).toEqual([]);
+  });
+
+  it('rövanşı tekrar istemek pencereyi uzatmaz', async () => {
+    const a = await signUp('Alfa');
+    const b = await signUp('Beta');
+    const m1 = await pair(a, b);
+    await as(a, 'select public.resign_match($1)', [m1]);
+    await as(a, 'select public.request_rematch($1)', [m1]);
+    await backdateMatch(m1, '4 minutes');
+    await as(a, 'select public.request_rematch($1)', [m1]);
+    const updated = await admin<{ old: boolean }>(
+      `select updated_at < now() - interval '3 minutes' as old from public.matches where id = $1`,
+      [m1],
+    );
+    expect(updated[0]!.old).toBe(true);
+    // Pencere içinde kabul edilir.
+    const second = await as<{ r: string }>(b, 'select public.request_rematch($1) as r', [m1]);
+    expect(second[0]!.r).toBeTruthy();
+  });
+
+  it('kullanıcı adında görünmez ve yön değiştiren karakterler reddedilir; NFKC uygulanır', async () => {
+    const invalid = ['Alice\u200B', '\u202EecilA', 'Al\u200Dice', 'Ali\u00ADce', 'Ali\u3164ce'];
+    for (const name of invalid) {
+      const rows = await admin<{ ok: boolean }>('select public.is_valid_username($1) as ok', [
+        name,
+      ]);
+      expect(rows[0]!.ok, JSON.stringify(name)).toBe(false);
+    }
+    // Gerçek harfler (Türkçe, Arapça, aksanlı) etkilenmez.
+    for (const name of ['Çağrı Şen', 'قبطان', 'Éloïse_99', 'Björn-Ulf']) {
+      const rows = await admin<{ ok: boolean }>('select public.is_valid_username($1) as ok', [
+        name,
+      ]);
+      expect(rows[0]!.ok, name).toBe(true);
+    }
+    const n = await admin<{ n: string }>('select public.normalize_username($1) as n', [
+      '\uFF21lice',
+    ]);
+    expect(n[0]!.n).toBe('Alice');
+    const u = await signUp('Alice\u200B');
+    expect((await profile(u)).username).toBe('Kaptan');
+  });
+
+  it('misafir bir hesabın adını birebir alamaz', async () => {
+    await signUp('Alice');
+    const g = await signUp('alice', { guest: true });
+    expect((await profile(g)).username).toMatch(/^alice\d{5}$/);
+    await expectError(as(g, 'select public.set_username($1)', ['ALICE']), 'name_taken');
+    await as(g, 'select public.set_username($1)', ['Deniz Kurdu']);
+    expect((await profile(g)).username).toBe('Deniz Kurdu');
+  });
+
+  it('engellenen taraf istek yanıtından engeli anlayamaz', async () => {
+    const a = await signUp('Astrid');
+    const b = await signUp('Bjorn');
+    await as(a, 'select public.block_user($1)', [b.id]);
+    const r = await as<{ r: { status: string; requester_id: string } | null }>(
+      b,
+      'select to_jsonb(public.send_friend_request($1)) as r',
+      ['Astrid'],
+    );
+    expect(r[0]!.r).toMatchObject({ status: 'pending', requester_id: b.id });
+    expect(await admin('select status from public.friendships')).toEqual([{ status: 'blocked' }]);
+  });
+
+  it('temizlik: eski mesajlar ve oynamayan misafirler silinir', async () => {
+    const a = await signUp('Astrid');
+    const b = await signUp('Bjorn');
+    await befriend(a, b, 'Bjorn');
+    await dm(a, b, 'eski');
+    await dm(a, b, 'yeni');
+    await admin(
+      `update public.messages set created_at = now() - interval '91 days' where content = 'eski'`,
+    );
+    const stale = await signUp('Eski Misafir', { guest: true });
+    const fresh = await signUp('Yeni Misafir', { guest: true });
+    const playing = await signUp('Oyuncu Misafir', { guest: true });
+    await admin(
+      `update auth.users set created_at = now() - interval '40 days' where id = any($1::uuid[])`,
+      [[stale.id, playing.id, a.id]],
+    );
+    await pair(playing, b);
+
+    await admin('select public.cleanup_old_matches()');
+    const contents = await admin<{ content: string }>('select content from public.messages');
+    expect(contents.map((r) => r.content)).toEqual(['yeni']);
+    const left = (await admin<{ id: string }>('select id from auth.users')).map((r) => r.id);
+    expect(left).not.toContain(stale.id);
+    expect(left).toEqual(expect.arrayContaining([a.id, b.id, fresh.id, playing.id]));
   });
 });

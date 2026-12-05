@@ -128,7 +128,13 @@
       "back": "◂ BACK",
       "footer": "◎ TAP THE SEA, SINK THE SHIPS",
       "or": "OR",
-      "guestCta": "⚓ PLAY AS GUEST"
+      "guestCta": "⚓ PLAY AS GUEST",
+      "mobile": {
+        "loginTitle": "SIGN IN",
+        "guestTitle": "GUEST CAPTAIN",
+        "registerTitle": "SIGN UP",
+        "guestText": "Pick a name and set sail right away. Your progress stays on this device."
+      }
     },
     "header": {
       "tagline": "RULER OF THE SEAS"
@@ -176,7 +182,11 @@
       "rotate": "↻ ROTATE",
       "random": "RANDOM",
       "clear": "CLEAR",
-      "readyButton": "READY FOR BATTLE ▶"
+      "readyButton": "READY FOR BATTLE ▶",
+      "mobile": {
+        "hint": "Pick a ship, then tap a square. Drag to move, ↻ to rotate.",
+        "done": "Fleet complete. Ready when you are!"
+      }
     },
     "modes": {
       "ai": "1 PLAYER · CPU",
@@ -212,7 +222,11 @@
       "resignMessage": "Are you sure, Captain? Your ships will sink and you'll lose the battle.",
       "resignConfirm": "▶ SURRENDER",
       "logTab": "LOG",
-      "disconnected": "FOE DISCONNECTED · {time}"
+      "disconnected": "FOE DISCONNECTED · {time}",
+      "mobile": {
+        "pickTarget": "PICK A TARGET",
+        "boards": "Boards"
+      }
     },
     "chat": {
       "tab": "CHAT",
@@ -312,7 +326,10 @@
       "copyCode": "COPY CODE",
       "copyLink": "COPY LINK",
       "copied": "COPIED ✓",
-      "whatsapp": "SHARE ON WHATSAPP"
+      "whatsapp": "SHARE ON WHATSAPP",
+      "mobile": {
+        "players": "CAPTAINS"
+      }
     },
     "match": {
       "title": "SEARCHING FOE",
@@ -401,6 +418,24 @@
         "drag": {
           "key": "DRAG",
           "text": "Move a ship from the list to the sea"
+        }
+      },
+      "touch": {
+        "place": {
+          "key": "TAP",
+          "text": "Pick a ship from the list, then tap a tile on the sea."
+        },
+        "drag": {
+          "key": "DRAG",
+          "text": "Hold a ship in the list or on the sea and move it anywhere."
+        },
+        "rotate": {
+          "key": "↻ ROTATE",
+          "text": "Press the rotate button, tap the selected ship again, or long-press it."
+        },
+        "fire": {
+          "key": "TAP",
+          "text": "In battle, tap a tile in enemy waters to fire!"
         }
       }
     },
@@ -509,7 +544,16 @@
         "user_blocked": "You blocked this captain.",
         "account_required": "You need an account for this.",
         "unknown": "Something went wrong. Try again."
+      },
+      "mobile": {
+        "actions": "OPTIONS"
       }
+    },
+    "mobile": {
+      "play": "PLAY",
+      "tabs": "Main navigation",
+      "rotateTitle": "HOLD YOUR PHONE UPRIGHT",
+      "rotateText": "On phones, Amiral Battı is played in portrait. Turn your device upright, Captain."
     }
   }
 }

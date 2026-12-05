@@ -6,6 +6,8 @@
  */
 import { playSound } from '@/services/sound';
 
+import { runCanvasLoop } from './loop';
+
 type Ctx = CanvasRenderingContext2D;
 type ShipState = {
   x: number;
@@ -577,7 +579,6 @@ export function startNightSea(
     }
   }
   let ss = { on: 0, x: 0, y: 0, vx: 0, vy: 0, l: 0 };
-  let raf = 0;
   function frame(ms: number) {
     const t = ms / 1000;
     now = t;
@@ -676,9 +677,10 @@ export function startNightSea(
       x.fillStyle = day ? 'rgba(235,246,255,' + DIM * 0.55 + ')' : 'rgba(4,4,16,' + DIM + ')';
       x.fillRect(0, 0, W, H);
     }
-    if (!still) raf = requestAnimationFrame(frame);
   }
-  if (still) frame(2000);
-  else raf = requestAnimationFrame(frame);
-  return { stop: () => cancelAnimationFrame(raf), shoot };
+  if (still) {
+    frame(2000);
+    return { stop: () => {}, shoot };
+  }
+  return { stop: runCanvasLoop(c, frame), shoot };
 }

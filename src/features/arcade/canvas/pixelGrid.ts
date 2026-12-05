@@ -6,6 +6,8 @@
  */
 import { isDay } from '../theme';
 
+import { runCanvasLoop } from './loop';
+
 type Ctx = CanvasRenderingContext2D;
 
 /**
@@ -501,7 +503,6 @@ export function startPixelGrid(
     }
   }
   let f = 0;
-  let raf = 0;
   let lastMs = 2000;
   function frame(ms: number) {
     const G = getConfig();
@@ -619,12 +620,10 @@ export function startPixelGrid(
       P(X0 + (C >> 1) + 2, Y0 + (C >> 1), (C >> 1) - 5, 1, col);
     }
     lastMs = ms;
-    if (!still) raf = requestAnimationFrame(frame);
   }
   if (still) frame(lastMs);
-  else raf = requestAnimationFrame(frame);
   return {
-    stop: () => cancelAnimationFrame(raf),
+    stop: still ? () => {} : runCanvasLoop(cv, frame),
     // Hareketi azalt kipinde döngü yok: durum değişince tek kare yeniden çizilir.
     redraw: () => {
       if (still) frame(lastMs);

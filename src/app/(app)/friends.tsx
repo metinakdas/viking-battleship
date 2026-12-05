@@ -27,6 +27,8 @@ function friendError(e: unknown): string {
       return up(t(`arcade.friends.errors.${code}`));
     case 'too_long':
       return up(t('chat.errors.too_long'));
+    case 'rate_limited':
+      return up(t('chat.errors.rate_limited'));
     default:
       return up(t('arcade.friends.errors.unknown'));
   }
@@ -173,6 +175,7 @@ export default function Friends() {
           setMessages([]);
           setSelectedId(id);
         },
+        onDeselect: () => setSelectedId(null),
         onAccept: (fid) => void run(() => social!.respond(fid, true), setAddError),
         onDecline: (fid) => void run(() => social!.respond(fid, false), setAddError),
         onRemove: (id) =>

@@ -128,7 +128,13 @@
       "back": "◂ GERİ",
       "footer": "◎ DENİZE TIKLA, GEMİLERİ VUR",
       "or": "YA DA",
-      "guestCta": "⚓ MİSAFİR OLARAK OYNA"
+      "guestCta": "⚓ MİSAFİR OLARAK OYNA",
+      "mobile": {
+        "loginTitle": "GİRİŞ YAP",
+        "guestTitle": "MİSAFİR KAPTAN",
+        "registerTitle": "KAYIT OL",
+        "guestText": "Bir ad seç ve hemen denize açıl. İlerlemen bu cihazda saklanır."
+      }
     },
     "header": {
       "tagline": "DENİZLERİN HAKİMİ"
@@ -176,7 +182,11 @@
       "rotate": "↻ DÖNDÜR",
       "random": "RASTGELE",
       "clear": "TEMİZLE",
-      "readyButton": "SAVAŞA HAZIRIM ▶"
+      "readyButton": "SAVAŞA HAZIRIM ▶",
+      "mobile": {
+        "hint": "Bir gemi seç, tahtada bir kareye dokun. Sürükleyerek taşı, ↻ ile döndür.",
+        "done": "Filo tamam. Hazırsan savaşa başla!"
+      }
     },
     "modes": {
       "ai": "TEK OYUNCU · CPU",
@@ -212,7 +222,11 @@
       "resignMessage": "Emin misin, Kaptan? Gemiler denize gömülür ve savaşı kaybedersin.",
       "resignConfirm": "▶ TESLİM OL",
       "logTab": "DEFTER",
-      "disconnected": "RAKİBİN BAĞLANTISI KOPTU · {time}"
+      "disconnected": "RAKİBİN BAĞLANTISI KOPTU · {time}",
+      "mobile": {
+        "pickTarget": "HEDEF SEÇ",
+        "boards": "Tahtalar"
+      }
     },
     "chat": {
       "tab": "SOHBET",
@@ -312,7 +326,10 @@
       "copyCode": "KODU KOPYALA",
       "copyLink": "LİNKİ KOPYALA",
       "copied": "KOPYALANDI ✓",
-      "whatsapp": "WHATSAPP'TA PAYLAŞ"
+      "whatsapp": "WHATSAPP'TA PAYLAŞ",
+      "mobile": {
+        "players": "KAPTANLAR"
+      }
     },
     "match": {
       "title": "RAKİP ARANIYOR",
@@ -401,6 +418,24 @@
         "drag": {
           "key": "SÜRÜKLE",
           "text": "Gemiyi listeden denize taşı"
+        }
+      },
+      "touch": {
+        "place": {
+          "key": "DOKUN",
+          "text": "Listeden bir gemi seç, sonra denizde bir kareye dokun."
+        },
+        "drag": {
+          "key": "SÜRÜKLE",
+          "text": "Gemiyi listeden ya da denizden tutup istediğin yere taşı."
+        },
+        "rotate": {
+          "key": "↻ DÖNDÜR",
+          "text": "Döndür düğmesine bas, seçili gemiye bir kez daha dokun ya da basılı tut."
+        },
+        "fire": {
+          "key": "DOKUN",
+          "text": "Savaşta düşman sularında bir kareye dokun: ateş!"
         }
       }
     },
@@ -509,7 +544,16 @@
         "user_blocked": "Bu kaptanı engelledin.",
         "account_required": "Bunun için hesap gerekir.",
         "unknown": "Bir şeyler ters gitti. Tekrar dene."
+      },
+      "mobile": {
+        "actions": "SEÇENEKLER"
       }
+    },
+    "mobile": {
+      "play": "OYNA",
+      "tabs": "Ana gezinme",
+      "rotateTitle": "TELEFONU DİK TUT",
+      "rotateText": "Amiral Battı telefonda dikey oynanır. Cihazını dik çevir, Kaptan."
     }
   }
 }

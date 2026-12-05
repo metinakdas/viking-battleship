@@ -1,14 +1,15 @@
-import { useEffect, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { shotStats, shipCells, type Placement } from '@/game';
 import { t, upperLocale } from '@/i18n';
+import { vibrate } from '@/services/haptics';
 import { playSound } from '@/services/sound';
 import type { GameSnapshot } from '@/services/transport/types';
 
 import type { GridShip } from '../canvas/pixelGrid';
 import { GameHeader } from '../chrome';
-import { GridBoard, GridInFlow } from '../GridBoard';
+import { GridBoard, GridInFlow, PhoneGrid, phoneCell } from '../GridBoard';
 import {
   Chip,
   Frame,
@@ -25,13 +26,39 @@ import { hudScore } from '@/features/records/score';
 import { lookFrom } from '@/features/shop/catalog';
 import { useWallet } from '@/store/walletStore';
 
+import { fitPress, M, MButton, MPanel, MScreen, MSegment, mShadow, mTitleShadow } from '../mobile';
 import { A, DIM, titleShadow, themed } from '../theme';
 
 const up = (s: string) => s.toLocaleUpperCase(upperLocale());
 
+/** Simge ile kelime ayrı satıra düşmesin ("▶ RÖVANŞ"). */
+const nbsp = (s: string) => s.replace(/^(\S) /, '$1\u00a0').replace(/ (\S)$/, '\u00a0$1');
+
+/**
+ * Telefon başlığı: en uzun kelime satıra sığacak en büyük Press Start boyu (24 → 16). Kelimeler
+ * bölünmez, başlık gerekirse satır kırar.
+ */
+function phoneTitleSize(text: string, width: number, max: number = M.press.hero): number {
+  return fitPress(text.split(/\s+/), width, max, M.press.title);
+}
+
+/** Telefon kartının iç genişliği (gövde + panel kenar boşlukları düşülmüş). */
+const phoneCardInner = (width: number) => width - 2 * M.pad - 2 * M.border - 2 * M.pad;
+
 /** Ortada çift çerçeveli kart (giriş kartıyla aynı dil). */
 export function CenterCard({ children, chip }: { children: ReactNode; chip?: string }) {
-  const { portrait } = useLayout();
+  const { portrait, phone } = useLayout();
+  if (phone) {
+    // Telefon: mod etiketi üst çubukta; kart ekranın ortasında, ekran genişliğinde.
+    return (
+      <MScreen title={chip} dim={DIM.cover} contentStyle={styles.pCenter}>
+        <MPanel style={styles.pCard}>
+          <PixelArtView art="emblem" width={64} height={56} />
+          {children}
+        </MPanel>
+      </MScreen>
+    );
+  }
   return (
     <Stage dim={DIM.cover}>
       <View style={styles.center}>
@@ -50,7 +77,23 @@ export function CenterCard({ children, chip }: { children: ReactNode; chip?: str
 }
 
 export function BigTitle({ children, color = A.yellow }: { children: string; color?: string }) {
-  const { portrait } = useLayout();
+  const { portrait, phone } = useLayout();
+  const { width } = useWindowDimensions();
+  if (phone) {
+    return (
+      <Txt
+        font="press"
+        size={phoneTitleSize(children, phoneCardInner(width))}
+        lh={1.4}
+        align="center"
+        color={color}
+        shadow={mTitleShadow()}
+        accessibilityRole="header"
+      >
+        {children}
+      </Txt>
+    );
+  }
   return (
     <Txt
       font="press"
@@ -77,27 +120,38 @@ export function WaitingScreen({
   onLeave: () => void;
 }) {
   const blink = useBlink(600);
+  const { phone } = useLayout();
+  const ts = phone ? M.vt.body : 36;
   return (
     <CenterCard chip={modeLabel}>
       <BigTitle>{t('arcade.flow.readyTitle')}</BigTitle>
       <Txt
-        size={36}
+        size={ts}
         align="center"
         color={A.textSoft}
         role="status"
         accessibilityLiveRegion="polite"
       >
         {t('arcade.flow.waiting', { name: up(opponentName) })}
-        <Txt size={36} color={A.yellow}>
+        <Txt size={ts} color={A.yellow}>
           {blink ? ' ■' : '  '}
         </Txt>
       </Txt>
-      <PxButton
-        label={t('arcade.flow.menu')}
-        variant="secondary"
-        onPress={onLeave}
-        style={styles.stretch}
-      />
+      {phone ? (
+        <MButton
+          label={nbsp(t('arcade.flow.menu'))}
+          variant="secondary"
+          onPress={onLeave}
+          style={styles.stretch}
+        />
+      ) : (
+        <PxButton
+          label={t('arcade.flow.menu')}
+          variant="secondary"
+          onPress={onLeave}
+          style={styles.stretch}
+        />
+      )}
     </CenterCard>
   );
 }
@@ -113,19 +167,33 @@ export function HandoffScreen({
   onReady: () => void;
 }) {
   const blink = useBlink(500);
+  const { phone } = useLayout();
   return (
     <CenterCard chip={t('arcade.modes.hotseat')}>
-      <Txt font="press" size={24} align="center" color={A.cyan} ls={2}>
+      <Txt font="press" size={phone ? M.press.label : 24} align="center" color={A.cyan} ls={2}>
         {t('arcade.flow.handoffKicker')}
       </Txt>
       <BigTitle>{t('arcade.flow.handoffTitle', { name: up(to) })}</BigTitle>
-      <Txt size={34} align="center" color={A.textSoft} accessibilityLiveRegion="assertive">
+      <Txt
+        size={phone ? M.vt.body : 34}
+        align="center"
+        color={A.textSoft}
+        accessibilityLiveRegion="assertive"
+      >
         {t('arcade.flow.handoffHint', { other: up(from) })}
       </Txt>
-      <PxButton label={t('arcade.flow.handoffReady')} onPress={onReady} style={styles.stretch} />
+      {phone ? (
+        <MButton
+          label={nbsp(t('arcade.flow.handoffReady'))}
+          onPress={onReady}
+          style={styles.stretch}
+        />
+      ) : (
+        <PxButton label={t('arcade.flow.handoffReady')} onPress={onReady} style={styles.stretch} />
+      )}
       <Txt
         font="press"
-        size={24}
+        size={phone ? M.press.label : 24}
         align="center"
         color={blink ? A.yellow : 'transparent'}
         aria-hidden
@@ -173,11 +241,15 @@ export function GameOverScreen({
   const loser = iWon ? opponent : me;
   const blink = useBlink(400);
   const theirName = opponentName ?? up(opponent.displayName);
-  const { portrait } = useLayout();
+  const { portrait, phone } = useLayout();
+  const { width } = useWindowDimensions();
   const { equipped } = useWallet();
+  // Telefon: iki tahtadan hangisi gösteriliyor (rakip filosu açık, önce o).
+  const [sideKey, setSideKey] = useState<'enemy' | 'own'>('enemy');
 
   useEffect(() => {
     playSound(iWon ? 'victory' : 'defeat');
+    if (iWon) vibrate('win');
   }, [iWon]);
 
   const title = neutral
@@ -247,6 +319,109 @@ export function GameOverScreen({
   const titleColor = iWon || neutral ? A.yellow : A.red;
   const pct = (st: { shots: number; accuracy: number }) =>
     st.shots === 0 ? '%0' : '%' + Math.round(st.accuracy * 100);
+
+  if (phone) {
+    // Telefon: sonuç kartı (başlık, sebep, skor, altın), tahta seçici ve ekran genişliğinde tek
+    // tahta + o tarafın atış istatistikleri. Rövanş ve menü altta sabit.
+    const sd = sides.find((x) => x.key === sideKey) ?? sides[0];
+    const st = shotStats(sd?.shots ?? []);
+    const inner = phoneCardInner(width);
+    return (
+      <MScreen
+        title={t('arcade.battle.round', { n: Math.ceil(view.turnNumber / 2) })}
+        dim={DIM.game}
+        footer={
+          <View style={styles.pFoot}>
+            {onRematch ? (
+              <MButton
+                label={nbsp(rematchLabel ?? t('arcade.over.rematch'))}
+                onPress={onRematch}
+                style={styles.pFootBtn}
+              />
+            ) : notice ? (
+              <View style={styles.pNotice}>
+                <Txt font="press" size={M.press.label} lh={1.4} color={A.cyan} role="status">
+                  {notice}
+                </Txt>
+              </View>
+            ) : null}
+            <MButton
+              label={nbsp(t('arcade.over.menu'))}
+              variant="secondary"
+              onPress={onLobby}
+              style={[styles.pFootBtn, { minHeight: 54 }]}
+            />
+          </View>
+        }
+      >
+        <MPanel style={styles.pHeroM}>
+          <Txt
+            font="press"
+            size={phoneTitleSize(title, inner)}
+            lh={1.4}
+            align="center"
+            color={titleColor}
+            shadow={mTitleShadow()}
+            accessibilityRole="header"
+          >
+            {title}
+          </Txt>
+          {reason ? (
+            <Txt size={M.vt.body} align="center" color={A.cyan}>
+              {reason}
+            </Txt>
+          ) : null}
+          {score !== undefined ? (
+            <View style={styles.pScore}>
+              <View style={{ alignItems: 'center', gap: 6 }}>
+                <Txt font="press" size={M.press.tiny} color={A.muted}>
+                  {t('arcade.over.score')}
+                </Txt>
+                <Txt font="press" size={M.press.title} color={A.text} shadow={mShadow(2)}>
+                  {hudScore(score)}
+                </Txt>
+              </View>
+              {gold ? <GoldDelta gold={gold} phone /> : null}
+            </View>
+          ) : null}
+          {newHigh ? (
+            <Txt font="press" size={M.press.label} color={blink ? A.yellow : A.pink}>
+              {t('arcade.over.newHigh')}
+            </Txt>
+          ) : null}
+        </MPanel>
+        <MSegment
+          label={t('arcade.battle.mobile.boards')}
+          value={sideKey}
+          onChange={setSideKey}
+          options={sides.map((x) => ({ value: x.key as 'enemy' | 'own', label: x.title }))}
+        />
+        {sd ? (
+          <MPanel style={styles.pBoardM}>
+            <PhoneGrid
+              cell={phoneCell(inner)}
+              frameColor={sd.frame}
+              config={{
+                C: 16,
+                ships: sd.ships,
+                ...split(sd.shots),
+                look: lookFrom(equipped, sd.key !== 'enemy'),
+              }}
+              accessibilityLabel={sd.title}
+            />
+            <Txt font="press" size={M.press.label} color={A.muted} numberOfLines={1}>
+              {sd.statsName}
+            </Txt>
+            <View style={styles.pStats}>
+              <PhoneStat value={String(st.shots)} label={t('arcade.battle.shots')} color={A.text} />
+              <PhoneStat value={String(st.hits)} label={t('arcade.battle.hits')} color={A.red} />
+              <PhoneStat value={pct(st)} label={t('arcade.battle.accuracy')} color={A.yellow} />
+            </View>
+          </MPanel>
+        ) : null}
+      </MScreen>
+    );
+  }
 
   if (portrait) {
     // Mobil: sonuç kartı (başlık, sebep, skor, tuşlar) + yan yana iki küçük tahta.
@@ -454,20 +629,36 @@ export function GameOverScreen({
 }
 
 /** "+50 ⛁" / "−20 ⛁": altın değişimi. */
-function GoldDelta({ gold }: { gold: number }) {
+function GoldDelta({ gold, phone }: { gold: number; phone?: boolean }) {
   return (
     <View
       style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
       accessibilityLabel={String(gold)}
     >
-      <CoinIcon size={28} />
+      <CoinIcon size={phone ? 16 : 28} />
       <Txt
         font="press"
-        size={28}
+        size={phone ? M.press.title : 28}
         color={gold > 0 ? A.yellow : A.red}
+        // Telefon (sağdan sola kabukta): işaret sayının solunda kalsın.
+        style={phone ? { writingDirection: 'ltr' } : undefined}
         shadow={'2px 2px 0px ' + A.bgDeep}
       >
         {(gold > 0 ? '+' : '-') + Math.abs(gold)}
+      </Txt>
+    </View>
+  );
+}
+
+/** Telefon istatistiği: Press Start değer + VT323 etiket. */
+function PhoneStat({ value, label, color }: { value: string; label: string; color: string }) {
+  return (
+    <View style={{ alignItems: 'center', gap: 4 }}>
+      <Txt font="press" size={M.press.title} color={color} shadow={mShadow(2)}>
+        {value}
+      </Txt>
+      <Txt size={M.vt.small} lh={1} color={A.muted} numberOfLines={1}>
+        {label}
       </Txt>
     </View>
   );
@@ -526,5 +717,14 @@ const styles = themed(() =>
     side: { position: 'absolute', top: 388, width: 888, height: 656 },
     sideTitle: { position: 'absolute', top: 412, width: 820 },
     stats: { position: 'absolute', top: 520, width: 240, gap: 24 },
+    // Telefon (css px)
+    pCenter: { flexGrow: 1, justifyContent: 'center' },
+    pCard: { alignItems: 'center', gap: 16, paddingVertical: 24 },
+    pHeroM: { alignItems: 'center', gap: 10 },
+    pScore: { flexDirection: 'row', alignItems: 'center', gap: 24 },
+    pBoardM: { alignItems: 'center', gap: 12, padding: M.pad },
+    pFoot: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
+    pFootBtn: { flex: 1 },
+    pNotice: { flex: 1, minHeight: 54, justifyContent: 'center' },
   }),
 );

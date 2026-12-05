@@ -2,12 +2,13 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { cachedSource } from '@/features/game/hooks';
-import { t, upperLocale } from '@/i18n';
+import { isRtl, t, upperLocale } from '@/i18n';
 import { services } from '@/services';
 import type { Player } from '@/services/auth';
 import { CHAT_MAX_LENGTH, ChatError, QUICK_PHRASES, type ChatMessage } from '@/services/chat/types';
 
-import { hoverable, PxButton, PxInput, Txt } from './kit';
+import { hoverable, PxButton, PxInput, Txt, useLayout } from './kit';
+import { M, MButton, MInput } from './mobile';
 import { A, themed } from './theme';
 
 /** Kanaldaki mesajlar (sessize alınanlar hariç). */
@@ -41,6 +42,7 @@ export function PxChat({
   const [error, setError] = useState<string | undefined>();
   const [muted, setMuted] = useState(() => (opponent ? services.chat.isMuted(opponent.id) : false));
   const scroll = useRef<ScrollView>(null);
+  const { phone } = useLayout();
 
   useEffect(() => {
     scroll.current?.scrollToEnd({ animated: false });
@@ -67,6 +69,90 @@ export function PxChat({
     else services.chat.mute(opponent.id);
     setMuted(!muted);
   };
+
+  if (phone) {
+    // Telefon: gerçek css pikseli; hızlı ifadeler ve gönder düğmesi en az 44 px.
+    return (
+      <View style={styles.root}>
+        <ScrollView
+          ref={scroll}
+          style={styles.list}
+          contentContainerStyle={{ gap: 6 }}
+          nestedScrollEnabled
+          accessibilityLabel={t('chat.title')}
+        >
+          {messages.length === 0 ? (
+            <Txt size={M.vt.body} color={A.muted}>
+              {t('chat.empty')}
+            </Txt>
+          ) : (
+            messages.map((m) => (
+              <Line
+                key={m.id}
+                m={m}
+                mine={m.kind === 'player' && m.from.id === me.id}
+                size={M.vt.body}
+              />
+            ))
+          )}
+        </ScrollView>
+        {muted && opponent ? (
+          <Txt size={M.vt.small} color={A.faded}>
+            {t('chat.muted', { name: opponent.displayName })}
+          </Txt>
+        ) : null}
+        <View style={styles.quick}>
+          {QUICK_PHRASES.map((q) => (
+            <Quick
+              key={q}
+              phone
+              label={t(`chat.quick.${q}`)}
+              onPress={() => send(t(`chat.quick.${q}`))}
+            />
+          ))}
+          {opponent ? (
+            <Quick
+              phone
+              label={muted ? t('arcade.chat.unmute') : t('arcade.chat.mute')}
+              onPress={toggleMute}
+              dim
+            />
+          ) : null}
+        </View>
+        <View style={styles.inputRow}>
+          <MInput
+            label={t('chat.placeholder')}
+            placeholder={t('arcade.chat.placeholder')}
+            value={text}
+            onChangeText={(v) => {
+              setText(v);
+              setError(undefined);
+            }}
+            maxLength={CHAT_MAX_LENGTH}
+            error={error}
+            returnKeyType="send"
+            onSubmitEditing={() => send(text)}
+            style={{ flex: 1 }}
+          />
+          <MButton
+            accessibilityLabel={t('chat.send')}
+            disabled={!text.trim()}
+            onPress={() => send(text)}
+            style={styles.sendP}
+          >
+            <Txt
+              font="press"
+              size={M.press.label}
+              color={text.trim() ? A.ink : A.faded}
+              aria-hidden
+            >
+              {isRtl() ? '◀' : '▶'}
+            </Txt>
+          </MButton>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root}>
@@ -132,19 +218,19 @@ export function PxChat({
   );
 }
 
-function Line({ m, mine }: { m: ChatMessage; mine: boolean }) {
+function Line({ m, mine, size = 28 }: { m: ChatMessage; mine: boolean; size?: number }) {
   if (m.kind === 'system') {
     const params = { ...m.params };
     if (params.ship) params.ship = t(`ships.${params.ship as 'galleon'}`);
     return (
-      <Txt size={28} color={A.faded}>
+      <Txt size={size} color={A.faded}>
         {`* ${t(`chat.system.${m.key}`, params)}`}
       </Txt>
     );
   }
   return (
-    <Txt size={28} color={A.text}>
-      <Txt size={28} color={mine ? A.yellow : A.cyan}>
+    <Txt size={size} color={A.text}>
+      <Txt size={size} color={mine ? A.yellow : A.cyan}>
         {`${(mine ? t('arcade.battle.logYou') : m.from.displayName).toLocaleUpperCase(upperLocale())}: `}
       </Txt>
       {m.text}
@@ -152,15 +238,35 @@ function Line({ m, mine }: { m: ChatMessage; mine: boolean }) {
   );
 }
 
-function Quick({ label, onPress, dim }: { label: string; onPress: () => void; dim?: boolean }) {
+function Quick({
+  label,
+  onPress,
+  dim,
+  phone,
+}: {
+  label: string;
+  onPress: () => void;
+  dim?: boolean;
+  /** Telefon: 44 px dokunma hedefi, basınca iner. */
+  phone?: boolean;
+}) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={hoverable(styles.chip)}
+      style={
+        phone
+          ? ({ pressed }) => [styles.chip, styles.chipP, pressed && styles.chipPressed]
+          : hoverable(styles.chip)
+      }
     >
-      <Txt size={26} lh={1} color={dim ? A.muted : A.periwinkle} numberOfLines={1}>
+      <Txt
+        size={phone ? M.vt.body : 26}
+        lh={1}
+        color={dim ? A.muted : A.periwinkle}
+        numberOfLines={1}
+      >
         {label}
       </Txt>
     </Pressable>
@@ -181,5 +287,8 @@ const styles = themed(() =>
     },
     inputRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
     send: { paddingHorizontal: 18, paddingVertical: 18 },
+    chipP: { minHeight: M.touch, justifyContent: 'center', paddingHorizontal: 12 },
+    chipPressed: { transform: [{ translateY: 2 }], borderColor: A.yellow },
+    sendP: { width: 56, paddingHorizontal: 0 },
   }),
 );

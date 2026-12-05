@@ -1,0 +1,12 @@
+# Arama motorları yalnızca herkese açık sayfaları tarasın; oyun, oda ve hesap ekranları kişisel.
+User-agent: *
+Allow: /
+Disallow: /game/
+Disallow: /room/
+Disallow: /lobby
+Disallow: /matchmaking
+Disallow: /profile
+Disallow: /friends
+Disallow: /shop
+
+Sitemap: https://amiral-batti.pages.dev/sitemap.xml

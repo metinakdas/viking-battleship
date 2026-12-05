@@ -58,14 +58,28 @@ function ensureMode() {
   );
 }
 
+/**
+ * Efektin oynatıcısı. Havuz tembel dolar: boşta oynatıcı varsa o kullanılır, yenisi yalnızca
+ * hepsi çalarken (üst üste binen sesler) kurulur. Web'de her oynatıcı dosyayı ayrıca indirdiği
+ * için tek tık sesi artık iki kez indirilmez.
+ */
 function playerFor(name: SoundName): AudioPlayer {
   let p = pools.get(name);
   if (!p) {
-    const n = POOL[name] ?? 1;
-    p = { players: Array.from({ length: n }, () => createAudioPlayer(SFX[name])), next: 0 };
+    p = { players: [], next: 0 };
     pools.set(name, p);
   }
-  const player = p.players[p.next] as AudioPlayer;
+  // Sonuna gelmiş oynatıcı da boşta sayılır (bazı tarayıcılar bitişte "playing"i düşürmez).
+  const idle = p.players.find(
+    (pl) => !pl.playing || (pl.duration > 0 && pl.currentTime >= pl.duration),
+  );
+  if (idle) return idle;
+  if (p.players.length < (POOL[name] ?? 1)) {
+    const player = createAudioPlayer(SFX[name]);
+    p.players.push(player);
+    return player;
+  }
+  const player = p.players[p.next % p.players.length] as AudioPlayer;
   p.next = (p.next + 1) % p.players.length;
   return player;
 }

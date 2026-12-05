@@ -128,7 +128,13 @@
       "back": "◂ ZURÜCK",
       "footer": "◎ TIPP AUFS MEER, VERSENKE SCHIFFE",
       "or": "ODER",
-      "guestCta": "⚓ ALS GAST SPIELEN"
+      "guestCta": "⚓ ALS GAST SPIELEN",
+      "mobile": {
+        "loginTitle": "ANMELDEN",
+        "guestTitle": "GASTKAPITÄN",
+        "registerTitle": "REGISTRIEREN",
+        "guestText": "Wähle einen Namen und stich sofort in See. Dein Fortschritt bleibt auf diesem Gerät."
+      }
     },
     "header": {
       "tagline": "HERR DER MEERE"
@@ -176,7 +182,11 @@
       "rotate": "↻ DREHEN",
       "random": "ZUFALL",
       "clear": "LEEREN",
-      "readyButton": "KLAR ZUM GEFECHT ▶"
+      "readyButton": "KLAR ZUM GEFECHT ▶",
+      "mobile": {
+        "hint": "Wähle ein Schiff und tippe auf ein Feld. Ziehen verschiebt, ↻ dreht.",
+        "done": "Flotte komplett. Bereit, wenn du es bist!"
+      }
     },
     "modes": {
       "ai": "1 SPIELER · CPU",
@@ -212,7 +222,11 @@
       "resignMessage": "Sicher, Kapitän? Deine Schiffe sinken und du verlierst die Schlacht.",
       "resignConfirm": "▶ AUFGEBEN",
       "logTab": "LOG",
-      "disconnected": "GEGNER GETRENNT · {time}"
+      "disconnected": "GEGNER GETRENNT · {time}",
+      "mobile": {
+        "pickTarget": "ZIEL WÄHLEN",
+        "boards": "Spielfelder"
+      }
     },
     "chat": {
       "tab": "CHAT",
@@ -312,7 +326,10 @@
       "copyCode": "CODE KOPIEREN",
       "copyLink": "LINK KOPIEREN",
       "copied": "KOPIERT ✓",
-      "whatsapp": "PER WHATSAPP"
+      "whatsapp": "PER WHATSAPP",
+      "mobile": {
+        "players": "KAPITÄNE"
+      }
     },
     "match": {
       "title": "SUCHE GEGNER",
@@ -401,6 +418,24 @@
         "drag": {
           "key": "ZIEHEN",
           "text": "Schiff aus der Liste aufs Meer"
+        }
+      },
+      "touch": {
+        "place": {
+          "key": "TIPPEN",
+          "text": "Wähle ein Schiff aus der Liste und tippe dann ein Feld im Meer an."
+        },
+        "drag": {
+          "key": "ZIEHEN",
+          "text": "Halte ein Schiff in der Liste oder im Meer und zieh es an seinen Platz."
+        },
+        "rotate": {
+          "key": "↻ DREHEN",
+          "text": "Drehen-Taste drücken, das gewählte Schiff erneut antippen oder lange drücken."
+        },
+        "fire": {
+          "key": "TIPPEN",
+          "text": "In der Schlacht ein Feld in feindlichen Gewässern antippen: Feuer!"
         }
       }
     },
@@ -509,7 +544,16 @@
         "user_blocked": "Du hast diesen Kapitän blockiert.",
         "account_required": "Dafür brauchst du ein Konto.",
         "unknown": "Etwas ist schiefgelaufen. Versuche es erneut."
+      },
+      "mobile": {
+        "actions": "OPTIONEN"
       }
+    },
+    "mobile": {
+      "play": "SPIELEN",
+      "tabs": "Hauptnavigation",
+      "rotateTitle": "HANDY AUFRECHT HALTEN",
+      "rotateText": "Auf dem Handy wird Amiral Battı im Hochformat gespielt. Dreh dein Gerät, Kapitän."
     }
   }
 }

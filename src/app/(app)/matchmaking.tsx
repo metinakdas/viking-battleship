@@ -2,7 +2,8 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 
 import { A } from '@/features/arcade/theme';
-import { PxButton, Txt, useBlink } from '@/features/arcade/kit';
+import { PxButton, Txt, useBlink, useLayout } from '@/features/arcade/kit';
+import { M, MButton } from '@/features/arcade/mobile';
 import { BigTitle, CenterCard } from '@/features/arcade/screens/FlowScreens';
 import { formatSeconds } from '@/features/game/hooks';
 import { t } from '@/i18n';
@@ -17,6 +18,8 @@ export default function MatchmakingScreen() {
   const [now, setNow] = useState(started);
   const [failed, setFailed] = useState(false);
   const blink = useBlink(400);
+  // Telefon: gerçek css pikseli (tuval yok).
+  const { phone } = useLayout();
 
   useEffect(() => {
     if (!player) return;
@@ -45,25 +48,40 @@ export default function MatchmakingScreen() {
     <CenterCard chip={t('arcade.modes.online')}>
       <BigTitle>{t('arcade.match.title')}</BigTitle>
       <Txt
-        size={34}
+        size={phone ? M.vt.body : 34}
         align="center"
         color={failed ? A.red : A.textSoft}
         accessibilityLiveRegion="polite"
       >
         {failed ? t('arcade.match.error') : t('arcade.match.hint')}
       </Txt>
-      <Txt font="press" size={28} align="center" color={blink ? A.yellow : A.orangeSh} aria-hidden>
+      <Txt
+        font="press"
+        size={phone ? M.press.title : 28}
+        align="center"
+        color={blink ? A.yellow : A.orangeSh}
+        aria-hidden
+      >
         {dots.padEnd(3, ' ')}
       </Txt>
-      <Txt size={36} color={A.cyan}>
+      <Txt size={phone ? M.vt.big : 36} color={A.cyan}>
         {t('arcade.match.elapsed', { time: formatSeconds(Math.floor((now - started) / 1000)) })}
       </Txt>
-      <PxButton
-        label={t('arcade.match.cancel')}
-        variant="secondary"
-        onPress={() => router.replace('/lobby')}
-        style={{ alignSelf: 'stretch' }}
-      />
+      {phone ? (
+        <MButton
+          label={t('arcade.match.cancel').replace(/^(S) /, '$1 ')}
+          variant="secondary"
+          onPress={() => router.replace('/lobby')}
+          style={{ alignSelf: 'stretch' }}
+        />
+      ) : (
+        <PxButton
+          label={t('arcade.match.cancel')}
+          variant="secondary"
+          onPress={() => router.replace('/lobby')}
+          style={{ alignSelf: 'stretch' }}
+        />
+      )}
     </CenterCard>
   );
 }

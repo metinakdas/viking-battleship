@@ -6,7 +6,7 @@
  */
 import { useLayoutEffect, useMemo, useRef, useState, type Dispatch } from 'react';
 import { Animated, type View } from 'react-native';
-import { Gesture } from 'react-native-gesture-handler';
+import { Gesture, PointerType } from 'react-native-gesture-handler';
 
 import {
   BOARD_SIZE,
@@ -41,13 +41,24 @@ type Options = {
   cellSize: number;
   /** Board kökünden ızgaranın başlangıcına uzaklık (etiket + kenarlık). */
   gridOffset: number;
+  /**
+   * Telefon: parmakla sürüklenen gemi parmağın altında kalmasın; gemi ve hedef hücre parmağın
+   * üstüne kaldırılır. Fare ile sürüklemede etkisiz.
+   */
+  touchLift?: boolean;
 };
 
 /**
  * Sürükle-bırak: tahtadaki gemiyi taşı ya da listeden tahtaya çek.
  * Tahta dışına bırakılan yerleşik gemi listeye döner.
  */
-export function useBoardDrag({ state, dispatch, cellSize, gridOffset }: Options) {
+export function useBoardDrag({
+  state,
+  dispatch,
+  cellSize,
+  gridOffset,
+  touchLift = false,
+}: Options) {
   const [drag, setDragState] = useState<DragState | null>(null);
   const [ghost] = useState(() => new Animated.ValueXY());
 
@@ -58,6 +69,9 @@ export function useBoardDrag({ state, dispatch, cellSize, gridOffset }: Options)
     state,
     cellSize,
     gridOffset,
+    touchLift,
+    /** Bu sürüklemede parmağın üstüne kaldırma (px); fare ile 0. */
+    lift: 0,
     drag: null as DragState | null,
     rootOrigin: { x: 0, y: 0 },
     gridOrigin: { x: 0, y: 0 },
@@ -70,7 +84,8 @@ export function useBoardDrag({ state, dispatch, cellSize, gridOffset }: Options)
     live.current.state = state;
     live.current.cellSize = cellSize;
     live.current.gridOffset = gridOffset;
-  }, [state, cellSize, gridOffset]);
+    live.current.touchLift = touchLift;
+  }, [state, cellSize, gridOffset, touchLift]);
 
   const api = useMemo(() => {
     const l = live.current;
@@ -121,8 +136,21 @@ export function useBoardDrag({ state, dispatch, cellSize, gridOffset }: Options)
       const along = d.offset * s + s / 2;
       ghost.setValue({
         x: ax - l.rootOrigin.x - (d.orientation === 'horizontal' ? along : s / 2),
-        y: ay - l.rootOrigin.y - (d.orientation === 'vertical' ? along : s / 2),
+        y: ay - l.lift - l.rootOrigin.y - (d.orientation === 'vertical' ? along : s / 2),
       });
+    };
+
+    /**
+     * Parmakla sürüklemede kaldırma: geminin tutulan hücreden aşağıda kalan kısmı + 2 hücre.
+     * Böylece geminin tamamı ve önizleme parmağın üstünde görünür.
+     */
+    const liftFor = (
+      pointer: PointerType,
+      d: Pick<DragState, 'ship' | 'offset' | 'orientation'>,
+    ) => {
+      if (!l.touchLift || pointer !== PointerType.TOUCH) return 0;
+      const below = d.orientation === 'vertical' ? shipSize(d.ship) - 1 - d.offset : 0;
+      return (below + 2) * l.cellSize;
     };
 
     const local = (x: number, y: number) =>
@@ -136,21 +164,25 @@ export function useBoardDrag({ state, dispatch, cellSize, gridOffset }: Options)
       .onBegin((e) => {
         l.pressPoint = { x: e.x, y: e.y };
       })
-      .onStart(() => {
+      .onStart((e) => {
         const c = local(l.pressPoint.x, l.pressPoint.y);
         const p = c ? shipAt(l.state.fleet, c) : null;
         if (!c || !p) return;
         measure();
         dispatch({ type: 'select', ship: p.ship });
-        setDrag({
+        const d: DragState = {
           ship: p.ship,
           offset: grabOffset(p, c),
           orientation: p.orientation,
           cell: c,
           source: 'board',
-        });
+        };
+        l.lift = liftFor(e.pointerType, d);
+        setDrag(d);
       })
-      .onUpdate((e) => updateCell(local(e.x, e.y)))
+      .onUpdate((e) => {
+        if (l.drag) updateCell(local(e.x, e.y - l.lift));
+      })
       .onEnd(finish)
       .onFinalize(end);
 
@@ -173,6 +205,7 @@ export function useBoardDrag({ state, dispatch, cellSize, gridOffset }: Options)
             source: 'list',
           };
           dispatch({ type: 'select', ship });
+          l.lift = liftFor(e.pointerType, d);
           setDrag(d);
           moveGhost(e.absoluteX, e.absoluteY, d);
         })
@@ -181,7 +214,11 @@ export function useBoardDrag({ state, dispatch, cellSize, gridOffset }: Options)
           if (!d) return;
           moveGhost(e.absoluteX, e.absoluteY, d);
           updateCell(
-            cellFromPoint(e.absoluteX - l.gridOrigin.x, e.absoluteY - l.gridOrigin.y, l.cellSize),
+            cellFromPoint(
+              e.absoluteX - l.gridOrigin.x,
+              e.absoluteY - l.lift - l.gridOrigin.y,
+              l.cellSize,
+            ),
           );
         })
         .onEnd(finish)

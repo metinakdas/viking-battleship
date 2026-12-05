@@ -1,0 +1,31 @@
+{
+  "name": "Amiral Battı",
+  "short_name": "Amiral Battı",
+  "description": "Retro piksel amiral battı: CPU'ya ya da çevrimiçi rakiplere karşı deniz savaşı.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#07071c",
+  "theme_color": "#07071c",
+  "lang": "tr",
+  "dir": "ltr",
+  "categories": ["games"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    {
+      "src": "/icons/maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

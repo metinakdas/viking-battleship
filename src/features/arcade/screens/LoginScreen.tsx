@@ -27,7 +27,19 @@ import {
   useLayout,
   IconButton,
 } from '../kit';
+import {
+  M,
+  MBrand,
+  MButton,
+  MGearButton,
+  MInput,
+  MPanel,
+  MScreen,
+  MTitle,
+  type MInputProps,
+} from '../mobile';
 import { A, DIM, hudShadow, titleShadow, themed } from '../theme';
+import { phoneBtn, PhoneFormScroll, phoneLabel, PhoneLabel } from './InfoScreens';
 
 type Mode = 'login' | 'guest' | 'register';
 type Errors = Partial<Record<'name' | 'email' | 'password' | 'form', string>>;
@@ -52,7 +64,7 @@ export function LoginScreen({
   onSuccess: () => void;
 }) {
   const store = useAuthStore();
-  const { portrait } = useLayout();
+  const { portrait, phone } = useLayout();
   const [mode, setMode] = useState<Mode>(initialMode);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -130,6 +142,144 @@ export function LoginScreen({
       : mode === 'guest'
         ? t('arcade.login.sail')
         : t('arcade.login.registerSubmit');
+
+  // Telefon: tuval yok; tek kart, gerçek css px. Klavye açılınca yerleşim küçülmez (MScreen),
+  // alanlar kendiliğinden odaklanmaz (ekran klavyesi misafir düğmesini örtmesin).
+  if (phone) {
+    const title =
+      mode === 'login'
+        ? t('arcade.login.mobile.loginTitle')
+        : mode === 'guest'
+          ? t('arcade.login.mobile.guestTitle')
+          : t('arcade.login.mobile.registerTitle');
+    return (
+      <MScreen
+        titleNode={<MBrand />}
+        onBack={mode !== 'login' ? () => go('login') : onBack}
+        right={<MGearButton />}
+        dim={DIM.login}
+        scroll={false}
+        bleed
+      >
+        <PhoneFormScroll>
+          <MPanel style={ps.card}>
+            <View style={ps.head}>
+              <PixelArtView art="emblem" width={64} height={56} />
+              <MTitle>{title}</MTitle>
+              <Txt
+                size={M.vt.body}
+                lh={1.15}
+                align="center"
+                color={mode === 'guest' ? A.textSoft : A.cyan}
+              >
+                {mode === 'guest' ? t('arcade.login.mobile.guestText') : t('arcade.login.tagline')}
+              </Txt>
+            </View>
+
+            {mode === 'guest' ? (
+              <PhoneField
+                label={t('arcade.login.captainName')}
+                value={nickname}
+                onChangeText={setNickname}
+                maxLength={16}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                error={errors.name}
+                returnKeyType="go"
+                onSubmitEditing={submit}
+              />
+            ) : (
+              <>
+                <PhoneField
+                  label={emailLogin ? t('arcade.login.email') : t('arcade.login.username')}
+                  value={name}
+                  onChangeText={setName}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType={emailLogin ? 'email-address' : 'default'}
+                  autoComplete={emailLogin ? 'email' : 'username'}
+                  error={errors.name}
+                  returnKeyType="next"
+                  onSubmitEditing={() =>
+                    (mode === 'register' ? emailRef : passwordRef).current?.focus()
+                  }
+                />
+                {mode === 'register' ? (
+                  <PhoneField
+                    ref={emailRef}
+                    label={t('arcade.login.email')}
+                    value={email}
+                    onChangeText={setEmail}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    keyboardType="email-address"
+                    autoComplete="email"
+                    error={errors.email}
+                    returnKeyType="next"
+                    onSubmitEditing={() => passwordRef.current?.focus()}
+                  />
+                ) : null}
+                <PhoneField
+                  ref={passwordRef}
+                  label={t('arcade.login.password')}
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry
+                  autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                  error={errors.password}
+                  returnKeyType="go"
+                  onSubmitEditing={submit}
+                />
+              </>
+            )}
+
+            {errors.form ? (
+              <Txt size={M.vt.body} color={A.red} align="center" role="alert">
+                {errors.form}
+              </Txt>
+            ) : null}
+
+            <MButton
+              label={busy ? t('arcade.login.wait') : primaryLabel}
+              size={phoneBtn()}
+              onPress={submit}
+              disabled={busy}
+            />
+
+            {mode === 'login' ? (
+              <>
+                <View style={ps.orRow} aria-hidden>
+                  <View style={ps.orLine} />
+                  <Txt size={M.vt.body} lh={1} color={A.muted}>
+                    {t('arcade.login.or')}
+                  </Txt>
+                  <View style={ps.orLine} />
+                </View>
+                <MButton
+                  variant="secondary"
+                  accessibilityLabel={t('arcade.login.guest')}
+                  onPress={() => go('guest')}
+                  style={ps.guestBtn}
+                >
+                  <Txt {...phoneLabel(M.press.label)} lh={1.4} align="center" color={A.cyan}>
+                    {t('arcade.login.guestCta')}
+                  </Txt>
+                </MButton>
+              </>
+            ) : null}
+
+            {mode === 'register' ? null : (
+              <PhoneLink
+                label={t('arcade.login.register')}
+                color={A.pink}
+                onPress={() => go('register')}
+              />
+            )}
+          </MPanel>
+        </PhoneFormScroll>
+      </MScreen>
+    );
+  }
 
   return (
     <Stage dim={DIM.login} onShipHit={(p) => setShipScore((v) => v + p)}>
@@ -380,5 +530,59 @@ const styles = themed(() =>
     footer: { position: 'absolute', bottom: 0, left: 447.32, width: 1000 },
     footerP: { position: 'absolute', bottom: 24, left: 20, width: 680 },
     underline: { textDecorationLine: 'underline' } as TextStyle,
+  }),
+);
+
+/* ───────────── Telefon ───────────── */
+
+/** Telefon form alanı: görünür etiket + terminal girişi (yer tutucu etiketle aynı). */
+function PhoneField({ label, ...rest }: MInputProps) {
+  return (
+    <View style={ps.field}>
+      <PhoneLabel>{label}</PhoneLabel>
+      <MInput label={label} placeholder={label} {...rest} />
+    </View>
+  );
+}
+
+/** Yazı bağlantısı (ör. "KAYIT OL ▸"): en az 48 px yüksek dokunma alanı, basınca soluklaşır. */
+function PhoneLink({
+  label,
+  color,
+  onPress,
+}: {
+  label: string;
+  color: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [ps.link, pressed && ps.linkPressed]}
+    >
+      <Txt size={M.vt.big} lh={1} color={color}>
+        {label}
+      </Txt>
+    </Pressable>
+  );
+}
+
+const ps = themed(() =>
+  StyleSheet.create({
+    card: { gap: 14, paddingVertical: 20 },
+    head: { alignItems: 'center', gap: 10, paddingBottom: 4 },
+    field: { gap: 6 },
+    orRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    orLine: { flex: 1, height: 2, backgroundColor: A.lineDim },
+    guestBtn: { borderColor: A.cyan },
+    link: {
+      minHeight: M.hit,
+      alignSelf: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 16,
+    },
+    linkPressed: { opacity: 0.6, transform: [{ translateY: 1 }] },
   }),
 );

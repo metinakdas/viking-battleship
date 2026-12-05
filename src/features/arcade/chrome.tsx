@@ -2,8 +2,6 @@ import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import Svg, { Rect } from 'react-native-svg';
-
 import { LOCALES, t } from '@/i18n';
 import { useLocale, useSettingsStore } from '@/store/settingsStore';
 import { useWallet } from '@/store/walletStore';
@@ -22,7 +20,11 @@ import {
   hoverable,
   CoinIcon,
 } from './kit';
+import { ConfirmSheet, LangSheet, SettingsSheet, Sheet } from './mobile';
+import { BackIcon, SpeakerIcon, SunMoonIcon } from './pixelIcons';
 import { A, titleShadow, themed } from './theme';
+
+export { BackIcon };
 
 /** Üst çubuk paneli (tasarım §5.2): ikon + başlık | adım hapları | chip'ler + ayarlar. */
 export function GameHeader({
@@ -97,8 +99,16 @@ export function PxModal({
   width?: number;
 }) {
   // Mobilde (720 px tuval) pencere ekrana sığsın.
-  const { portrait, W } = useLayout();
+  const { portrait, W, phone } = useLayout();
   const w = portrait ? Math.min(width, W - 40) : width;
+  // Telefon: alttan açılan opak pencere (içerik telefon ölçüsünde verilmeli).
+  if (phone) {
+    return (
+      <Sheet title={title} onClose={onClose}>
+        {children}
+      </Sheet>
+    );
+  }
   return (
     <View style={styles.backdrop} accessibilityViewIsModal>
       <Pressable
@@ -171,84 +181,6 @@ export function ThemeButton() {
   );
 }
 
-const SUN = [
-  '.....#.....',
-  '.#.......#.',
-  '...#####...',
-  '..#######..',
-  '..#######..',
-  '#.#######.#',
-  '..#######..',
-  '..#######..',
-  '...#####...',
-  '.#.......#.',
-  '.....#.....',
-];
-const MOON = [
-  '....####...',
-  '..###......',
-  '.###.......',
-  '.##........',
-  '###........',
-  '###........',
-  '###.......#',
-  '.###.....##',
-  '.#######.#.',
-  '..######...',
-  '....###....',
-];
-
-function SunMoonIcon({ day }: { day: boolean }) {
-  const rows = day ? SUN : MOON;
-  const c = day ? A.yellow : A.periwinkle;
-  return (
-    <Svg
-      width={33}
-      height={33}
-      viewBox="0 0 11 11"
-      {...({ shapeRendering: 'crispEdges' } as Record<string, string>)}
-    >
-      {rows.flatMap((row, y) =>
-        [...row].map((ch, x) =>
-          ch === '#' ? <Rect key={x + '-' + y} x={x} y={y} width={1} height={1} fill={c} /> : null,
-        ),
-      )}
-    </Svg>
-  );
-}
-
-const BACK = [
-  '....#......',
-  '...##......',
-  '..###......',
-  '.##########',
-  '###########',
-  '.##########',
-  '..###......',
-  '...##......',
-  '....#......',
-];
-
-/** Piksel "◀" geri oku. */
-export function BackIcon() {
-  return (
-    <Svg
-      width={30}
-      height={26}
-      viewBox="0 0 11 9"
-      {...({ shapeRendering: 'crispEdges' } as Record<string, string>)}
-    >
-      {BACK.flatMap((row, y) =>
-        [...row].map((ch, x) =>
-          ch === '#' ? (
-            <Rect key={x + '-' + y} x={x} y={y} width={1} height={1} fill={A.text} />
-          ) : null,
-        ),
-      )}
-    </Svg>
-  );
-}
-
 /** Hızlı sessiz: tek dokunuşla tüm ses (müzik + efekt) kapanır/açılır; seviyeler korunur. */
 export function MuteButton() {
   const muted = useSettingsStore((s) => s.muted);
@@ -277,7 +209,9 @@ export function LangButton() {
     close();
     setLocale(l);
   };
-  const setOpen = (open: boolean) => (open ? showModal(modal) : close());
+  const { phone } = useLayout();
+  const setOpen = (open: boolean) =>
+    open ? showModal(phone ? <LangSheet onClose={close} /> : modal) : close();
   const modal = (
     <PxModal title={t('arcade.lang.title')} onClose={close} width={600}>
       <View style={{ gap: 10 }} role="radiogroup" aria-label={t('arcade.lang.title')}>
@@ -308,8 +242,13 @@ export function LangButton() {
     <>
       <Pressable
         accessibilityRole="button"
+        // Görünen kod ("TR") etiketin başında: sesli komutla "TR" denince de bulunur.
         accessibilityLabel={
-          t('arcade.lang.title') + ': ' + (LOCALES.find((l) => l.id === current)?.name ?? '')
+          current.toUpperCase() +
+          ' · ' +
+          t('arcade.lang.title') +
+          ': ' +
+          (LOCALES.find((l) => l.id === current)?.name ?? '')
         }
         onPress={() => setOpen(true)}
         style={hoverable(styles.langBtn)}
@@ -403,6 +342,8 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
   } = useSettingsStore();
   // İki adım: ilk dokunuş sorar, ikincisi sıfırlar (yanlışlıkla silinmesin).
   const [confirmReset, setConfirmReset] = useState(false);
+  const { phone } = useLayout();
+  if (phone) return <SettingsSheet onClose={onClose} />;
   return (
     <PxModal title={t('arcade.settings.title')} onClose={onClose} width={860}>
       <PrefsPicker />
@@ -507,38 +448,6 @@ function VolumeRow({
   );
 }
 
-function SpeakerIcon({ on }: { on: boolean }) {
-  const c = on ? A.text : A.muted;
-  return (
-    <Svg
-      width={30}
-      height={30}
-      viewBox="0 0 10 10"
-      {...({ shapeRendering: 'crispEdges' } as Record<string, string>)}
-    >
-      <Rect x={1} y={3} width={2} height={4} fill={c} />
-      <Rect x={3} y={2} width={1} height={6} fill={c} />
-      <Rect x={4} y={1} width={1} height={8} fill={c} />
-      {on ? (
-        <>
-          <Rect x={6} y={4} width={1} height={2} fill={c} />
-          <Rect x={7} y={2} width={1} height={1} fill={c} />
-          <Rect x={8} y={3} width={1} height={4} fill={c} />
-          <Rect x={7} y={7} width={1} height={1} fill={c} />
-        </>
-      ) : (
-        <>
-          <Rect x={6} y={3} width={1} height={1} fill={A.red} />
-          <Rect x={7} y={4} width={1} height={2} fill={A.red} />
-          <Rect x={8} y={3} width={1} height={1} fill={A.red} />
-          <Rect x={6} y={6} width={1} height={1} fill={A.red} />
-          <Rect x={8} y={6} width={1} height={1} fill={A.red} />
-        </>
-      )}
-    </Svg>
-  );
-}
-
 /** Piksel anahtar: [AÇIK] [KAPALI] — seçili olan sarı. */
 export function PxSwitch({
   label,
@@ -596,6 +505,18 @@ export function ConfirmModal({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const { phone } = useLayout();
+  if (phone) {
+    return (
+      <ConfirmSheet
+        title={title}
+        message={message}
+        confirm={confirm}
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+      />
+    );
+  }
   return (
     <PxModal title={title} onClose={onCancel} width={700}>
       <Txt size={34} color={A.textSoft}>

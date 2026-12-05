@@ -7,6 +7,7 @@ import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { PhoneChrome } from '@/features/arcade/mobile';
 import { Rekey } from '@/features/arcade/Rekey';
 import { A, themed } from '@/features/arcade/theme';
 import { setMusic } from '@/services/sound';
@@ -71,6 +72,10 @@ export default function RootLayout() {
             route.name === '(app)' ? children : <Rekey>{children}</Rekey>
           }
         />
+        {/* Telefon kipi: alt sekme çubuğu (hub ekranları) ve "telefonu dik tut" uyarısı. */}
+        <Rekey>
+          <PhoneChrome />
+        </Rekey>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

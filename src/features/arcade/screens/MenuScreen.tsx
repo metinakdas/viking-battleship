@@ -2,12 +2,28 @@ import { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import type { AiLevel } from '@/game';
-import { t, upperLocale } from '@/i18n';
+import { isRtl, t, upperLocale } from '@/i18n';
 import { checkNickname, normalizeNickname, randomNickname, type Player } from '@/services/auth';
 import { isValidRoomCode, normalizeRoomCode, ROOM_CODE_LENGTH } from '@/services/room/code';
 
 import { CoinChip, GameHeader, ThemeButton } from '../chrome';
 import { ECONOMY } from '@/features/shop/catalog';
+import {
+  M,
+  MBrand,
+  MButton,
+  MCoinChip,
+  MGearButton,
+  MInput,
+  MLabel,
+  MPanel,
+  mPress,
+  MRow,
+  MScreen,
+  MSegment,
+  MTitle,
+  mShadow,
+} from '../mobile';
 import { PIXEL_ART } from '../pixelArt';
 import {
   Chip,
@@ -73,7 +89,7 @@ export function MenuScreen({
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | undefined>();
   const blink = useBlink(500);
-  const { portrait } = useLayout();
+  const { portrait, phone } = useLayout();
   const rs = portrait ? 24 : 28;
 
   const pick = (k: Key) => {
@@ -99,6 +115,139 @@ export function MenuScreen({
   };
 
   useMenuKeys(sel, pick, start);
+
+  // Telefon: mobil uygulama düzeni. Hızlı bağlantılar alt sekme çubuğunda (kök düzen).
+  if (phone) {
+    const art = PIXEL_ART[ART[sel]];
+    return (
+      <MScreen
+        titleNode={<MBrand />}
+        right={
+          <>
+            <MCoinChip />
+            <MGearButton />
+          </>
+        }
+        dim={DIM.cover}
+      >
+        <MTitle>{t('arcade.menu.title')}</MTitle>
+        <View style={ps.modes} role="radiogroup" aria-label={t('arcade.menu.title')}>
+          {KEYS.map((k, i) => {
+            const on = sel === k;
+            return (
+              <Pressable
+                key={k}
+                role="radio"
+                aria-checked={on}
+                accessibilityLabel={t(`arcade.menu.${k}.title`)}
+                // Telefonda dokunuş yalnızca seçer; başlatmak alttaki büyük düğmeyle (yanlışlıkla
+                // çift dokunuş oyunu başlatmasın).
+                onPress={() => pick(k)}
+                style={({ pressed }) => [ps.mode, on && ps.modeOn, pressed && ps.pressed]}
+              >
+                <View style={[ps.num, on && ps.numOn]}>
+                  <Txt font="press" size={M.press.label} color={on ? A.ink : A.muted}>
+                    {String(i + 1)}
+                  </Txt>
+                </View>
+                <View style={ps.modeText}>
+                  <Txt {...mPress(M.press.label)} lh={1.4} color={on ? A.text : A.textSoft}>
+                    {t(`arcade.menu.${k}.title`)}
+                  </Txt>
+                  <Txt size={M.vt.small} lh={1.05} color={A.muted}>
+                    {t(`arcade.menu.${k}.description`)}
+                  </Txt>
+                </View>
+                <Txt font="press" size={M.press.label} color={A.yellow} aria-hidden>
+                  {on ? (isRtl() ? '◀' : '▶') : ' '}
+                </Txt>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <MPanel>
+          <View style={ps.art}>
+            <PixelArtView art={ART[sel]} width={art.w * 4} height={art.h * 4} />
+          </View>
+          {sel === 'ai' ? (
+            <View style={{ gap: 10 }}>
+              <MLabel>{t('arcade.menu.level')}</MLabel>
+              <MSegment
+                label={t('arcade.menu.level')}
+                value={level}
+                onChange={onLevel}
+                options={LEVELS.map((l) => ({ value: l, label: t(`arcade.menu.levels.${l}`) }))}
+              />
+            </View>
+          ) : null}
+          {sel === 'hotseat' ? (
+            <MInput
+              label={t('arcade.menu.secondName')}
+              placeholder={t('arcade.menu.secondName')}
+              value={second}
+              onChangeText={(v) => {
+                setSecond(v);
+                setError(undefined);
+              }}
+              maxLength={16}
+              autoCapitalize="characters"
+              error={error}
+              returnKeyType="go"
+              onSubmitEditing={start}
+            />
+          ) : null}
+          {sel === 'join' ? (
+            <MInput
+              label={t('lobby.join.placeholder')}
+              placeholder={t('arcade.menu.codePlaceholder')}
+              value={code}
+              onChangeText={(v) => {
+                setCode(v.toUpperCase());
+                setError(undefined);
+              }}
+              maxLength={64}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              error={error}
+              returnKeyType="go"
+              onSubmitEditing={start}
+            />
+          ) : null}
+          <MButton
+            accessibilityLabel={t(`arcade.menu.${sel}.start`)}
+            onPress={start}
+            disabled={sel === 'join' && normalizeRoomCode(code).length < ROOM_CODE_LENGTH}
+          >
+            <View style={styles.startRow}>
+              <Txt
+                {...mPress(M.press.label)}
+                lh={1.4}
+                align="center"
+                color={
+                  sel === 'join' && normalizeRoomCode(code).length < ROOM_CODE_LENGTH
+                    ? A.faded
+                    : A.ink
+                }
+              >
+                {t(`arcade.menu.${sel}.start`)}
+              </Txt>
+              {sel === 'room' ? (
+                <View style={styles.cost}>
+                  <CoinIcon size={16} />
+                  <Txt font="press" size={M.press.label} color={A.ink}>
+                    {String(ECONOMY.roomCost)}
+                  </Txt>
+                </View>
+              ) : null}
+            </View>
+          </MButton>
+        </MPanel>
+
+        <MRow title={t('arcade.menu.links.how')} onPress={() => onLink('how')} />
+      </MScreen>
+    );
+  }
 
   return (
     <Stage dim={DIM.cover}>
@@ -287,6 +436,47 @@ export function MenuScreen({
     </Stage>
   );
 }
+
+/** Telefon düzeni (gerçek css pikseli). */
+const ps = themed(() =>
+  StyleSheet.create({
+    modes: { gap: 10 },
+    mode: {
+      minHeight: 64,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingVertical: 10,
+      paddingHorizontal: 12,
+      backgroundColor: A.panel,
+      borderWidth: M.border,
+      borderColor: A.line,
+      boxShadow: mShadow(3),
+    },
+    modeOn: { borderColor: A.yellow, backgroundColor: A.panelSolid, boxShadow: mShadow(4) },
+    pressed: { transform: [{ translateY: 2 }], boxShadow: 'none' },
+    num: {
+      width: 32,
+      height: 32,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 2,
+      borderColor: A.lineDim,
+      backgroundColor: A.input,
+    },
+    numOn: { backgroundColor: A.yellow, borderColor: A.yellowHi },
+    modeText: { flex: 1, minWidth: 0, gap: 4 },
+    art: {
+      height: 72,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: A.input,
+      borderWidth: 2,
+      borderColor: A.lineDim,
+      overflow: 'hidden',
+    },
+  }),
+);
 
 /** Web: ▲▼ mod seç, Enter başlat (bir alanda yazarken devre dışı). */
 function useMenuKeys(sel: Key, pick: (k: Key) => void, start: () => void) {

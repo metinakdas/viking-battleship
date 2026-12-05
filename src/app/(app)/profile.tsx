@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { View, type TextInput } from 'react-native';
 
-import { PxButton, PxInput, Txt } from '@/features/arcade/kit';
-import { ProfileScreen } from '@/features/arcade/screens/InfoScreens';
+import { PxButton, PxInput, Txt, useLayout } from '@/features/arcade/kit';
+import { M, MButton, MInput, MPanel, MTitle } from '@/features/arcade/mobile';
+import { phoneBtn, PhoneLabel, ProfileScreen } from '@/features/arcade/screens/InfoScreens';
 import { A } from '@/features/arcade/theme';
 import { summarize } from '@/features/records/score';
 import { t, upperLocale } from '@/i18n';
@@ -21,6 +22,7 @@ export default function Profile() {
   const logout = useAuthStore((s) => s.logout);
   const records = useRecordsStore((s) => s.records);
   const [email, setEmail] = useState<string | null>(null);
+  const { phone } = useLayout();
 
   useEffect(() => {
     if (!player || player.isGuest) return;
@@ -33,6 +35,9 @@ export default function Profile() {
 
   if (!player) return null;
   const mine = records.filter((r) => r.playerId === player.id);
+  const signOut = () => {
+    void logout().then(() => router.replace('/'));
+  };
 
   return (
     <ProfileScreen
@@ -43,16 +48,32 @@ export default function Profile() {
       recent={mine.slice(-6).reverse()}
       onBack={() => (router.canGoBack() ? router.back() : router.replace('/lobby'))}
       account={
-        player.isGuest ? (
+        phone ? (
+          // Telefon: rekorlar alt sekmede; burada yalnızca hesap ve çıkış.
+          <>
+            {player.isGuest ? (
+              <UpgradeForm initialName={player.displayName} onSubmit={upgrade} phone />
+            ) : (
+              <>
+                <MTitle>{t('arcade.profile.accountTitle')}</MTitle>
+                <MPanel>
+                  <Txt size={M.vt.body} lh={1.15} color={A.textSoft}>
+                    {t('arcade.profile.accountText')}
+                  </Txt>
+                </MPanel>
+              </>
+            )}
+            <MButton
+              label={t('arcade.profile.logout')}
+              size={phoneBtn()}
+              variant="danger"
+              onPress={signOut}
+            />
+          </>
+        ) : player.isGuest ? (
           <>
             <UpgradeForm initialName={player.displayName} onSubmit={upgrade} />
-            <PxButton
-              label={t('arcade.profile.logout')}
-              variant="secondary"
-              onPress={() => {
-                void logout().then(() => router.replace('/'));
-              }}
-            />
+            <PxButton label={t('arcade.profile.logout')} variant="secondary" onPress={signOut} />
           </>
         ) : (
           <>
@@ -68,13 +89,7 @@ export default function Profile() {
               variant="secondary"
               onPress={() => router.push('/scores')}
             />
-            <PxButton
-              label={t('arcade.profile.logout')}
-              variant="secondary"
-              onPress={() => {
-                void logout().then(() => router.replace('/'));
-              }}
-            />
+            <PxButton label={t('arcade.profile.logout')} variant="secondary" onPress={signOut} />
           </>
         )
       }
@@ -85,9 +100,12 @@ export default function Profile() {
 function UpgradeForm({
   initialName,
   onSubmit,
+  phone,
 }: {
   initialName: string;
   onSubmit: (input: { displayName: string; email: string; password: string }) => Promise<void>;
+  /** Telefon görünümü (gerçek css px, görünür etiketler). */
+  phone?: boolean;
 }) {
   // Misafir adları benzersiz değil; hesapta ad alınmışsa burada değiştirilebilir.
   const [name, setName] = useState(initialName);
@@ -100,6 +118,8 @@ function UpgradeForm({
     form?: string;
   }>({});
   const [busy, setBusy] = useState(false);
+  const emailRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
 
   const submit = async () => {
     const check = {
@@ -123,6 +143,75 @@ function UpgradeForm({
       setBusy(false);
     }
   };
+
+  if (phone) {
+    // Görünür etiket + aynı yer tutucu; "ileri" tuşu sıradaki alana geçer.
+    const field = (label: string) => ({ label, placeholder: label });
+    return (
+      <>
+        <MTitle>{t('arcade.profile.upgradeTitle')}</MTitle>
+        <MPanel style={{ gap: 14 }}>
+          <Txt size={M.vt.body} lh={1.15} color={A.textSoft}>
+            {t('arcade.profile.upgradeText')}
+          </Txt>
+          <View style={{ gap: 6 }}>
+            <PhoneLabel>{t('arcade.login.captainName')}</PhoneLabel>
+            <MInput
+              {...field(t('arcade.login.captainName'))}
+              value={name}
+              onChangeText={setName}
+              maxLength={16}
+              autoCorrect={false}
+              error={errors.name}
+              returnKeyType="next"
+              onSubmitEditing={() => emailRef.current?.focus()}
+            />
+          </View>
+          <View style={{ gap: 6 }}>
+            <PhoneLabel>{t('arcade.login.email')}</PhoneLabel>
+            <MInput
+              ref={emailRef}
+              {...field(t('arcade.login.email'))}
+              value={email}
+              onChangeText={setEmail}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="email-address"
+              autoComplete="email"
+              error={errors.email}
+              returnKeyType="next"
+              onSubmitEditing={() => passwordRef.current?.focus()}
+            />
+          </View>
+          <View style={{ gap: 6 }}>
+            <PhoneLabel>{t('arcade.login.password')}</PhoneLabel>
+            <MInput
+              ref={passwordRef}
+              {...field(t('arcade.login.password'))}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              autoComplete="new-password"
+              error={errors.password}
+              returnKeyType="go"
+              onSubmitEditing={submit}
+            />
+          </View>
+          {errors.form ? (
+            <Txt size={M.vt.body} color={A.red} role="alert">
+              {errors.form}
+            </Txt>
+          ) : null}
+          <MButton
+            label={busy ? t('arcade.login.wait') : t('arcade.profile.upgradeSubmit')}
+            size={phoneBtn()}
+            disabled={busy}
+            onPress={submit}
+          />
+        </MPanel>
+      </>
+    );
+  }
 
   return (
     <>

@@ -4,6 +4,8 @@ export const CHAT_MAX_LENGTH = 200;
 /** Hız sınırı: bir gönderen, RATE_WINDOW_MS içinde en fazla RATE_MAX mesaj. */
 export const CHAT_RATE_MAX = 5;
 export const CHAT_RATE_WINDOW_MS = 10_000;
+/** Kanal başına bellekte tutulan en fazla mesaj. */
+export const CHAT_HISTORY_MAX = 200;
 
 export type ChatMessage =
   | {

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <!-- viewport-fit=cover: çentik altına taşan tam ekran (güvenli alan boşlukları uygulamada).
+         resizes-visual: klavye açılınca yerleşim küçülmez, tarayıcı odaktaki alanı kaydırır. -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover, interactive-widget=resizes-visual"
+    />
+    <title>%WEB_TITLE%</title>
+    <!-- Ana ekrana eklenince tam ekran uygulama (PWA) -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Amiral Battı" />
+    <meta name="application-name" content="Amiral Battı" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <!-- Fontlar JS ile paralel insin (yoksa JS çalışıp useFonts isteyene kadar beklenir).
+         Dosya adındaki karma, dosya içeriğinin MD5'i; font değişirse src/ui/fonts.test.ts uyarır. -->
+    <link
+      rel="preload"
+      href="/assets/assets/fonts/PressStart2P_400Regular.f98cd910425bf727bd54ce767a9b6884.ttf"
+      as="font"
+      type="font/ttf"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/assets/assets/fonts/VT323_400Regular.034de38c65e202c1cc838e7d014385fd.ttf"
+      as="font"
+      type="font/ttf"
+      crossorigin
+    />
+    <!-- Paylaşılan bağlantı önizlemesi (WhatsApp, Telegram, X…); önizleme botları JS çalıştırmaz. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Amiral Battı" />
+    <meta property="og:title" content="Amiral Battı" />
+    <meta
+      property="og:description"
+      content="Retro piksel amiral battı: CPU'ya ya da çevrimiçi rakiplere karşı deniz savaşı."
+    />
+    <meta property="og:image" content="https://amiral-batti.pages.dev/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Amiral Battı kapak ekranı" />
+    <meta property="og:locale" content="tr_TR" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
+    <style id="expo-reset">
+      /* These styles make the body full-height */
+      html,
+      body {
+        height: 100%;
+      }
+      /* These styles disable body scrolling if you are using <ScrollView> */
+      body {
+        overflow: hidden;
+      }
+      /* These styles make the root element full-height */
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+    <!-- Dokunmatikte uygulama hissi: çekip yenileme / sayfa esnemesi yok, çift dokunuşla
+         yakınlaştırma yok, dokunma vurgusu ve uzun basma menüsü yok. -->
+    <style id="app-feel">
+      html,
+      body {
+        background-color: #07071c;
+        overscroll-behavior: none;
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+      }
+      html {
+        touch-action: manipulation;
+      }
+      body {
+        -webkit-tap-highlight-color: transparent;
+        -webkit-touch-callout: none;
+      }
+      @media (pointer: coarse) {
+        body {
+          -webkit-user-select: none;
+          user-select: none;
+        }
+        input,
+        textarea {
+          -webkit-user-select: text;
+          user-select: text;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <!-- Use static rendering with Expo Router to support running without JavaScript. -->
+    <noscript> You need to enable JavaScript to run this app. </noscript>
+    <!-- The root element for your Expo app. -->
+    <div id="root"></div>
+  </body>
+</html>

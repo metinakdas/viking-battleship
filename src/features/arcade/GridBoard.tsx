@@ -47,74 +47,16 @@ export function GridBoard({
   frameColor,
   labels,
   highlight,
-  onCellPress,
-  onCellHover,
-  onCellLongPress,
-  onCellContextMenu,
-  cellLabel,
-  disabled,
   gesture,
-  children,
-  boardRef,
-  accessibilityLabel,
+  ...rest
 }: GridBoardProps) {
   const cell = size / BOARD_SIZE;
-  const interactive = Boolean(onCellPress || onCellHover || onCellLongPress);
-  const overlayRef = useRef<View | null>(null);
-
-  // Web: sağ tık → hücre (sayfa menüsü açılmaz).
-  useEffect(() => {
-    if (Platform.OS !== 'web' || !onCellContextMenu) return;
-    const el = overlayRef.current as unknown as HTMLElement | null;
-    if (!el?.addEventListener) return;
-    const handler = (e: MouseEvent) => {
-      const r = el.getBoundingClientRect();
-      const col = Math.floor(((e.clientX - r.left) / r.width) * BOARD_SIZE);
-      const row = Math.floor(((e.clientY - r.top) / r.height) * BOARD_SIZE);
-      if (col < 0 || row < 0 || col >= BOARD_SIZE || row >= BOARD_SIZE) return;
-      e.preventDefault();
-      onCellContextMenu({ row, col });
-    };
-    el.addEventListener('contextmenu', handler);
-    return () => el.removeEventListener('contextmenu', handler);
-  }, [onCellContextMenu]);
-
   const overlay = (
-    <View
-      ref={(v) => {
-        overlayRef.current = v;
-        boardRef?.(v);
-      }}
+    <GridOverlay
+      {...rest}
       style={[styles.abs, { left, top, width: size, height: size }]}
-      accessibilityLabel={accessibilityLabel}
-      {...({ dataSet: { grid: '1' } } as object)}
-    >
-      {interactive
-        ? Array.from({ length: BOARD_SIZE }, (_, row) => (
-            <View key={row} style={styles.row}>
-              {Array.from({ length: BOARD_SIZE }, (_, col) => {
-                const c = { row, col };
-                return (
-                  <Pressable
-                    key={col}
-                    style={{ width: cell, height: cell }}
-                    disabled={disabled}
-                    accessibilityRole="button"
-                    aria-disabled={Boolean(disabled)}
-                    accessibilityLabel={cellLabel?.(c) ?? `${COLUMN_LABELS[col]}${row + 1}`}
-                    onPress={() => onCellPress?.(c)}
-                    onLongPress={onCellLongPress ? () => onCellLongPress(c) : undefined}
-                    delayLongPress={450}
-                    onHoverIn={() => onCellHover?.(c)}
-                    onHoverOut={() => onCellHover?.(null)}
-                  />
-                );
-              })}
-            </View>
-          ))
-        : null}
-      {children}
-    </View>
+      cell={cell}
+    />
   );
 
   return (
@@ -165,6 +107,92 @@ export function GridBoard({
   );
 }
 
+type OverlayProps = Pick<
+  GridBoardProps,
+  | 'onCellPress'
+  | 'onCellHover'
+  | 'onCellLongPress'
+  | 'onCellContextMenu'
+  | 'cellLabel'
+  | 'disabled'
+  | 'children'
+  | 'boardRef'
+  | 'accessibilityLabel'
+> & { cell: number; style: StyleProp<ViewStyle> };
+
+/** Izgaranın dokunma katmanı: her hücre erişilebilir bir düğme; web'de sağ tık hücreye gider. */
+function GridOverlay({
+  cell,
+  style,
+  onCellPress,
+  onCellHover,
+  onCellLongPress,
+  onCellContextMenu,
+  cellLabel,
+  disabled,
+  children,
+  boardRef,
+  accessibilityLabel,
+}: OverlayProps) {
+  const interactive = Boolean(onCellPress || onCellHover || onCellLongPress);
+  const overlayRef = useRef<View | null>(null);
+
+  // Web: sağ tık → hücre (sayfa menüsü açılmaz).
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !onCellContextMenu) return;
+    const el = overlayRef.current as unknown as HTMLElement | null;
+    if (!el?.addEventListener) return;
+    const handler = (e: MouseEvent) => {
+      const r = el.getBoundingClientRect();
+      const col = Math.floor(((e.clientX - r.left) / r.width) * BOARD_SIZE);
+      const row = Math.floor(((e.clientY - r.top) / r.height) * BOARD_SIZE);
+      if (col < 0 || row < 0 || col >= BOARD_SIZE || row >= BOARD_SIZE) return;
+      e.preventDefault();
+      onCellContextMenu({ row, col });
+    };
+    el.addEventListener('contextmenu', handler);
+    return () => el.removeEventListener('contextmenu', handler);
+  }, [onCellContextMenu]);
+
+  return (
+    <View
+      ref={(v) => {
+        overlayRef.current = v;
+        boardRef?.(v);
+      }}
+      style={style}
+      accessibilityLabel={accessibilityLabel}
+      {...({ dataSet: { grid: '1' } } as object)}
+    >
+      {interactive
+        ? Array.from({ length: BOARD_SIZE }, (_, row) => (
+            <View key={row} style={styles.row}>
+              {Array.from({ length: BOARD_SIZE }, (_, col) => {
+                const c = { row, col };
+                return (
+                  <Pressable
+                    key={col}
+                    style={{ width: cell, height: cell }}
+                    disabled={disabled}
+                    accessibilityRole="button"
+                    aria-disabled={Boolean(disabled)}
+                    accessibilityLabel={cellLabel?.(c) ?? `${COLUMN_LABELS[col]}${row + 1}`}
+                    onPress={() => onCellPress?.(c)}
+                    onLongPress={onCellLongPress ? () => onCellLongPress(c) : undefined}
+                    delayLongPress={450}
+                    onHoverIn={() => onCellHover?.(c)}
+                    onHoverOut={() => onCellHover?.(null)}
+                  />
+                );
+              })}
+            </View>
+          ))
+        : null}
+      {children}
+    </View>
+  );
+}
+
 /**
  * Akış (flex) yerleşiminde ızgara: harf/rakam payıyla birlikte boyutlu bir kutu. Dikey (mobil)
  * ekranlarda mutlak koordinat hesaplamadan kullanılır.
@@ -193,9 +221,117 @@ export function GridInFlow({
   );
 }
 
+/* ───────────── Telefon ───────────── */
+
+/** Telefon ızgarasında harf satırı yüksekliği ve rakam sütunu genişliği (css px). */
+const P_LABEL_H = 16;
+const P_LABEL_W = 20;
+/** Çerçeve (3) + dış halka (3), iki yanda. */
+const P_FRAME = 12;
+
+/**
+ * Verilen genişliğe sığan en büyük hücre (tam sayı css px). Telefonda tahta ekran genişliğini
+ * doldurur; tuval ölçeği yoktur.
+ */
+export function phoneCell(width: number, labels = true): number {
+  return Math.max(8, Math.floor((width - P_FRAME - 4 - (labels ? P_LABEL_W : 0)) / BOARD_SIZE));
+}
+
+/** Telefon ızgarasının kapladığı yükseklik (harf satırı + çerçeve + gölge dahil). */
+export function phoneGridHeight(cell: number, labels = true): number {
+  return cell * BOARD_SIZE + P_FRAME + 4 + (labels ? P_LABEL_H : 0);
+}
+
+/**
+ * Telefon ızgarası: akış yerleşiminde, gerçek css pikseliyle. İnce (3 px) çift çerçeve, 8 px
+ * harf/rakamlar. Koordinatlar her dilde soldan sağa (A–J): sağdan sola dillerde aynalanmaz.
+ */
+export function PhoneGrid({
+  cell,
+  labels = true,
+  config,
+  frameColor,
+  highlight,
+  gesture,
+  style,
+  ...rest
+}: Omit<GridBoardProps, 'left' | 'top' | 'size' | 'labels'> & {
+  cell: number;
+  labels?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const size = cell * BOARD_SIZE;
+  const overlay = (
+    <GridOverlay
+      {...rest}
+      style={[styles.abs, { left: 0, top: 0, width: size, height: size }]}
+      cell={cell}
+    />
+  );
+  return (
+    <View style={[styles.pRoot, nativeLtr, style]} {...webLtr}>
+      {labels ? (
+        <View style={[styles.row, { marginLeft: P_LABEL_W + 6, height: P_LABEL_H }]}>
+          {COLUMN_LABELS.map((l, i) => (
+            <Txt
+              key={l}
+              font="press"
+              size={8}
+              lh={1}
+              align="center"
+              color={highlight?.col === i ? A.yellow : A.muted}
+              style={{ width: cell }}
+              aria-hidden
+            >
+              {l}
+            </Txt>
+          ))}
+        </View>
+      ) : null}
+      <View style={styles.row}>
+        {labels ? (
+          <View style={{ width: P_LABEL_W, paddingTop: 6 }}>
+            {Array.from({ length: BOARD_SIZE }, (_, i) => (
+              <Txt
+                key={i}
+                font="press"
+                size={8}
+                align="right"
+                color={highlight?.row === i ? A.yellow : A.muted}
+                style={{ height: cell, lineHeight: cell, paddingRight: 4 }}
+                aria-hidden
+              >
+                {i + 1}
+              </Txt>
+            ))}
+          </View>
+        ) : null}
+        <View style={[styles.pFrame, { borderColor: frameColor }]}>
+          <View style={{ width: size, height: size }}>
+            <View style={StyleSheet.absoluteFill} pointerEvents="none">
+              <PixelGrid {...config} size={size} />
+            </View>
+            {gesture ? <GestureDetector gesture={gesture}>{overlay}</GestureDetector> : overlay}
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** Izgara her dilde soldan sağa (web: dir özniteliği, native: Yoga direction). */
+const webLtr: object = Platform.OS === 'web' ? { dir: 'ltr' } : {};
+const nativeLtr: ViewStyle | null = Platform.OS === 'web' ? null : { direction: 'ltr' };
+
 const styles = themed(() =>
   StyleSheet.create({
     abs: { position: 'absolute' },
     row: { flexDirection: 'row' },
+    pRoot: { alignSelf: 'center' },
+    pFrame: {
+      margin: 3,
+      borderWidth: 3,
+      boxShadow: `0px 0px 0px 3px ${A.frameOuter}, 4px 4px 0px 3px ${A.bgDeep}`,
+    },
   }),
 );

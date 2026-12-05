@@ -32,6 +32,11 @@ let locale: Locale = 'tr';
 
 export function setLocale(next: Locale): void {
   locale = next;
+  // Web: sayfanın dili seçili dili izlesin (ekran okuyucu sesi, tarayıcı çevirisi). Yön (dir)
+  // değiştirilmez: sağdan sola yerleşimi uygulama kendisi kurar.
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.lang = next;
+  }
 }
 
 export function getLocale(): Locale {

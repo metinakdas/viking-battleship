@@ -2,7 +2,8 @@ import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 
 import { CenterCard } from '@/features/arcade/screens/FlowScreens';
-import { Txt } from '@/features/arcade/kit';
+import { Txt, useLayout } from '@/features/arcade/kit';
+import { M } from '@/features/arcade/mobile';
 import { A } from '@/features/arcade/theme';
 import { HotseatGame, SingleSeatGame } from '@/features/game/GameScreens';
 import { t } from '@/i18n';
@@ -15,6 +16,7 @@ export default function GameScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const player = useAuthStore((s) => s.player);
   const session = id ? getSession(id) : null;
+  const { phone } = useLayout();
   // Bellekte oturum yoksa: gerçek çevrimiçi maçı sunucudan yeniden açmayı dene.
   const [resume, setResume] = useState<'idle' | 'loading' | 'failed'>(() =>
     session ? 'idle' : 'loading',
@@ -36,7 +38,7 @@ export default function GameScreen() {
     if (resume === 'failed' || !player) return <Redirect href="/lobby" />;
     return (
       <CenterCard>
-        <Txt size={36} align="center" color={A.textSoft} role="status">
+        <Txt size={phone ? M.vt.body : 36} align="center" color={A.textSoft} role="status">
           {t('arcade.login.wait')}
         </Txt>
       </CenterCard>

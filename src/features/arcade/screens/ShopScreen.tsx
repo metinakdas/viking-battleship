@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import {
   COIN_PACKS,
@@ -16,6 +16,8 @@ import type { GridCell, GridConfig, GridShip } from '../canvas/pixelGrid';
 import { CoinChip, GameHeader } from '../chrome';
 import { GridInFlow } from '../GridBoard';
 import { CoinIcon, hoverable, Panel, PxButton, Stage, Txt, useLayout } from '../kit';
+import { M, MButton, MGearButton, MPanel, MScreen, fitPress, mShadow } from '../mobile';
+import { PixelGrid } from '../PixelGrid';
 import { A, DIM, themed, titleShadow } from '../theme';
 
 type Tab = 'gold' | CosmeticKind;
@@ -37,7 +39,8 @@ export function ShopScreen({
   need?: 'room';
   onBack: () => void;
 }) {
-  const { portrait } = useLayout();
+  const { portrait, phone } = useLayout();
+  const { width: winW } = useWindowDimensions();
   const [tab, setTab] = useState<Tab>(need ? 'gold' : initialTab);
   const [toast, setToast] = useState<{ text: string; good: boolean } | null>(
     need === 'room'
@@ -67,6 +70,67 @@ export function ShopScreen({
     buyPack(wallet.playerId, p.id);
     setToast({ text: t('arcade.shop.bought', { n: p.gold }), good: true });
   };
+
+  // Telefon: mobil uygulama düzeni (kategori şeridi + iki sütunlu kart ızgarası).
+  if (phone) {
+    const pickTab = (k: Tab) => {
+      setTab(k);
+      setToast(null);
+    };
+    return (
+      <MScreen
+        title={t('arcade.shop.title')}
+        onBack={onBack}
+        right={
+          // Diğer hub sekmeleriyle aynı üst çubuk: kese + ayarlar.
+          <>
+            <BalanceChip gold={wallet.gold} />
+            <MGearButton />
+          </>
+        }
+        dim={DIM.game}
+      >
+        <CategoryStrip tab={tab} onPick={pickTab} />
+        {toast ? (
+          <View
+            style={[ps.toast, { borderColor: toast.good ? GOOD : A.red }]}
+            role="status"
+            aria-live="polite"
+          >
+            <Txt font="press" size={M.press.label} lh={1.5} color={toast.good ? GOOD : A.red}>
+              {toast.text}
+            </Txt>
+          </View>
+        ) : null}
+        {tab === 'gold' ? (
+          <>
+            <View style={ps.demo}>
+              <Txt font="press" size={M.press.tiny} lh={1.6} color={A.cyan} align="center">
+                {t('arcade.shop.demo')}
+              </Txt>
+            </View>
+            {COIN_PACKS.map((p) => (
+              <PackCardPhone key={p.id} pack={p} onBuy={() => onPack(p)} />
+            ))}
+          </>
+        ) : (
+          <ItemGridPhone
+            items={itemsOf(tab)}
+            width={winW}
+            owned={(id) => isOwned(wallet, id)}
+            equipped={(item) => wallet.equipped[item.kind] === item.id}
+            gold={wallet.gold}
+            onItem={onItem}
+          />
+        )}
+        <MPanel>
+          <Txt size={M.vt.body} lh={1.15} color={A.textSoft}>
+            {t('arcade.shop.earn')}
+          </Txt>
+        </MPanel>
+      </MScreen>
+    );
+  }
 
   const tabs = (
     <View style={portrait ? styles.tabsP : styles.tabs} role="tablist">
@@ -260,7 +324,16 @@ const SHOTS: GridCell[] = [
 ];
 
 /** Kozmetiği gösteren küçük canlı ızgara. Gülle/alevde atışlar döngüyle tekrar eder. */
-function ItemPreview({ item, size }: { item: CosmeticItem; size: number }) {
+function ItemPreview({
+  item,
+  size,
+  phone,
+}: {
+  item: CosmeticItem;
+  size: number;
+  /** Telefon: ince 3 px çerçeve, gölgesiz (kart zaten gölgeli); size ızgaranın kendisi. */
+  phone?: boolean;
+}) {
   const animated = item.kind === 'ball' || item.kind === 'flame';
   const [step, setStep] = useState(0);
   useEffect(() => {
@@ -292,6 +365,13 @@ function ItemPreview({ item, size }: { item: CosmeticItem; size: number }) {
       look:
         item.kind === 'ball' ? { ball: item.look ?? undefined } : { flame: item.look ?? undefined },
     };
+  }
+  if (phone) {
+    return (
+      <View style={ps.previewFrame} accessible accessibilityLabel={itemName(item.id)}>
+        <PixelGrid {...config} size={size} />
+      </View>
+    );
   }
   return (
     <GridInFlow
@@ -413,5 +493,306 @@ const styles = themed(() =>
     },
     toast: { borderWidth: 4, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: A.input },
     demo: { borderWidth: 3, borderStyle: 'dashed', borderColor: A.cyan, paddingVertical: 10 },
+  }),
+);
+
+/* ───────────── Telefon ───────────── */
+
+/** Başarı yeşili (masaüstündeki bildirimle aynı). */
+const GOOD = '#1f9d55';
+
+/** Kese göstergesi: market sekmesindeyiz, dokunulmaz (MCoinChip gibi görünür). */
+function BalanceChip({ gold }: { gold: number }) {
+  return (
+    <View style={ps.balance} accessible accessibilityLabel={t('arcade.shop.balance') + ': ' + gold}>
+      <CoinIcon size={18} />
+      <Txt font="press" size={M.press.label} color={A.yellow} shadow={'2px 2px 0px ' + A.bgDeep}>
+        {String(gold)}
+      </Txt>
+    </View>
+  );
+}
+
+/** Kategori şeridi: yatay kayan sekmeler (altın, gemiler, gülleler, alevler, haritalar). */
+function CategoryStrip({ tab, onPick }: { tab: Tab; onPick: (k: Tab) => void }) {
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={ps.strip}
+      contentContainerStyle={ps.stripBody}
+      role="tablist"
+      aria-label={t('arcade.shop.title')}
+    >
+      {TABS.map((k) => {
+        const on = tab === k;
+        return (
+          <Pressable
+            key={k}
+            role="tab"
+            aria-selected={on}
+            onPress={() => onPick(k)}
+            style={({ pressed }) => [ps.chip, on && ps.chipOn, pressed && ps.pressed]}
+          >
+            {k === 'gold' ? <CoinIcon size={16} /> : null}
+            <Txt font="press" size={M.press.label} lh={1.3} color={on ? A.ink : A.text}>
+              {t(('arcade.shop.tabs.' + k) as TranslationKey)}
+            </Txt>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+/** İki sütunlu kart ızgarası; kart genişliği ekran genişliğinden (css px). */
+function ItemGridPhone({
+  items,
+  width,
+  owned,
+  equipped,
+  gold,
+  onItem,
+}: {
+  items: readonly CosmeticItem[];
+  width: number;
+  owned: (id: string) => boolean;
+  equipped: (item: CosmeticItem) => boolean;
+  gold: number;
+  onItem: (item: CosmeticItem) => void;
+}) {
+  const cardW = Math.floor((width - 2 * M.pad - M.gap) / 2);
+  // Kartın iç genişliği: 3 px çerçeve + 8 px iç boşluk iki yanda.
+  const inner = cardW - 2 * M.border - 16;
+  // Etiketler kartın düğmesine sığsın (ör. AUSGERÜSTET ✓): en uzun etikete göre küçülür.
+  const btnSize = fitPress(
+    [t('arcade.shop.equipped'), t('arcade.shop.equip')],
+    inner - 2 * M.border - 12,
+  );
+  return (
+    <View style={ps.grid}>
+      {items.map((item) => (
+        <ItemCardPhone
+          key={item.id}
+          item={item}
+          width={cardW}
+          inner={inner}
+          btnSize={btnSize}
+          owned={owned(item.id)}
+          equipped={equipped(item)}
+          affordable={gold >= item.price}
+          onPress={() => onItem(item)}
+        />
+      ))}
+    </View>
+  );
+}
+
+function ItemCardPhone({
+  item,
+  width,
+  inner,
+  btnSize,
+  owned,
+  equipped,
+  affordable,
+  onPress,
+}: {
+  item: CosmeticItem;
+  width: number;
+  inner: number;
+  btnSize: number;
+  owned: boolean;
+  equipped: boolean;
+  affordable: boolean;
+  onPress: () => void;
+}) {
+  const name = itemName(item.id);
+  // Ad iki satıra kadar kayar; tek kelime kutudan genişse yazı küçülür (kelime bölünmez).
+  const nameSize = fitPress(name.split(' '), inner);
+  return (
+    <View style={[ps.card, { width }, equipped && ps.cardOn]}>
+      <View style={ps.preview}>
+        {/* İnce çerçeve (3 px) iki yanda. */}
+        <ItemPreview item={item} size={inner - 2 * M.border} phone />
+      </View>
+      <View style={ps.nameBox}>
+        <Txt font="press" size={nameSize} lh={1.4} align="center" numberOfLines={2}>
+          {name}
+        </Txt>
+      </View>
+      {equipped ? (
+        <View style={ps.equipped} accessible accessibilityLabel={t('arcade.shop.equipped')}>
+          <Txt font="press" size={btnSize} lh={1.4} align="center" color={GOOD} numberOfLines={1}>
+            {t('arcade.shop.equipped')}
+          </Txt>
+        </View>
+      ) : owned ? (
+        <MButton
+          label={t('arcade.shop.equip')}
+          variant="secondary"
+          size={btnSize}
+          onPress={onPress}
+          style={ps.cardBtn}
+        />
+      ) : (
+        <MButton
+          accessibilityLabel={t('arcade.shop.buy') + ' · ' + name + ' · ' + item.price}
+          variant={affordable ? 'primary' : 'secondary'}
+          onPress={onPress}
+          style={ps.cardBtn}
+        >
+          <View style={ps.priceRow}>
+            <CoinIcon size={16} />
+            <Txt font="press" size={M.press.label} color={affordable ? A.ink : A.text}>
+              {String(item.price)}
+            </Txt>
+          </View>
+        </MButton>
+      )}
+    </View>
+  );
+}
+
+/** Altın paketi (tam genişlik): sol yığın, sağda miktar + ad + bonus, altta satın al. */
+function PackCardPhone({ pack, onBuy }: { pack: CoinPack; onBuy: () => void }) {
+  const coins = pack.id === 'pouch' ? 3 : pack.id === 'chest' ? 6 : 9;
+  return (
+    <View style={ps.pack}>
+      <View style={ps.packTop}>
+        <View style={ps.packArt} aria-hidden>
+          <View style={ps.pile}>
+            {Array.from({ length: coins }, (_, i) => (
+              <CoinIcon key={i} size={22} />
+            ))}
+          </View>
+        </View>
+        <View style={ps.packText}>
+          <View style={ps.priceRow}>
+            <CoinIcon size={18} />
+            <Txt font="press" size={M.press.title} color={A.yellow} shadow={mShadow(2)}>
+              {String(pack.gold)}
+            </Txt>
+          </View>
+          <Txt size={M.vt.body} lh={1} color={A.textSoft}>
+            {t(('arcade.shop.packs.' + pack.id) as TranslationKey)}
+          </Txt>
+          {pack.bonus ? (
+            <View style={ps.bonus}>
+              <Txt font="press" size={M.press.tiny} lh={1.4} color={A.ink}>
+                {t('arcade.shop.bonus', { n: pack.bonus })}
+              </Txt>
+            </View>
+          ) : null}
+        </View>
+      </View>
+      <MButton label={t('arcade.shop.buy') + ' · ' + pack.price} onPress={onBuy} />
+    </View>
+  );
+}
+
+const ps = themed(() =>
+  StyleSheet.create({
+    balance: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      height: M.touch,
+      paddingHorizontal: 10,
+      borderWidth: M.border,
+      borderColor: A.yellow,
+      backgroundColor: A.input,
+    },
+    strip: { marginHorizontal: -M.pad, flexGrow: 0 },
+    stripBody: { paddingHorizontal: M.pad, gap: 8, paddingBottom: 4 },
+    chip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      minHeight: M.touch + 4,
+      paddingHorizontal: 14,
+      borderWidth: M.border,
+      borderColor: A.line,
+      backgroundColor: A.panelSolid,
+      boxShadow: `0px 3px 0px ${A.bgDeep}`,
+    },
+    chipOn: {
+      backgroundColor: A.yellow,
+      borderColor: A.yellowHi,
+      boxShadow: `0px 3px 0px ${A.orangeSh}`,
+    },
+    pressed: { transform: [{ translateY: 2 }], boxShadow: 'none' },
+    toast: {
+      borderWidth: M.border,
+      paddingVertical: 10,
+      paddingHorizontal: 12,
+      backgroundColor: A.panelSolid,
+    },
+    demo: {
+      borderWidth: 2,
+      borderStyle: 'dashed',
+      borderColor: A.cyan,
+      backgroundColor: A.panelSolid,
+      paddingVertical: 10,
+      paddingHorizontal: 8,
+    },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: M.gap },
+    card: {
+      gap: 8,
+      padding: 8,
+      borderWidth: M.border,
+      borderColor: A.line,
+      backgroundColor: A.panelSolid,
+      boxShadow: mShadow(3),
+      alignItems: 'stretch',
+    },
+    cardOn: { borderColor: A.yellow },
+    preview: { alignItems: 'center', justifyContent: 'center' },
+    previewFrame: { borderWidth: M.border, borderColor: A.line },
+    nameBox: { minHeight: 34, justifyContent: 'center' },
+    cardBtn: { marginBottom: 4, paddingHorizontal: 6 },
+    equipped: {
+      minHeight: M.hit,
+      marginBottom: 4,
+      paddingHorizontal: 6,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: M.border,
+      borderColor: GOOD,
+      backgroundColor: A.input,
+    },
+    priceRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+    },
+    pack: {
+      gap: 12,
+      padding: 12,
+      borderWidth: M.border,
+      borderColor: A.line,
+      backgroundColor: A.panelSolid,
+      boxShadow: mShadow(3),
+    },
+    packTop: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+    packArt: {
+      width: 96,
+      height: 96,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: A.slot,
+      borderWidth: M.border,
+      borderColor: A.lineDim,
+    },
+    pile: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 3, width: 80 },
+    packText: { flex: 1, minWidth: 0, gap: 8, alignItems: 'flex-start' },
+    bonus: {
+      backgroundColor: A.yellow,
+      paddingVertical: 4,
+      paddingHorizontal: 8,
+      borderWidth: 2,
+      borderColor: A.orangeSh,
+    },
   }),
 );

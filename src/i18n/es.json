@@ -128,7 +128,13 @@
       "back": "◂ VOLVER",
       "footer": "◎ TOCA EL MAR, HUNDE LOS BARCOS",
       "or": "O",
-      "guestCta": "⚓ JUGAR COMO INVITADO"
+      "guestCta": "⚓ JUGAR COMO INVITADO",
+      "mobile": {
+        "loginTitle": "ENTRAR",
+        "guestTitle": "CAPITÁN INVITADO",
+        "registerTitle": "REGISTRARSE",
+        "guestText": "Elige un nombre y zarpa ya. Tu progreso se guarda en este dispositivo."
+      }
     },
     "header": {
       "tagline": "SEÑOR DE LOS MARES"
@@ -176,7 +182,11 @@
       "rotate": "↻ GIRAR",
       "random": "AZAR",
       "clear": "BORRAR",
-      "readyButton": "LISTO PARA LA BATALLA ▶"
+      "readyButton": "LISTO PARA LA BATALLA ▶",
+      "mobile": {
+        "hint": "Elige un barco y toca una casilla. Arrastra para mover, ↻ para girar.",
+        "done": "Flota completa. ¡Cuando quieras!"
+      }
     },
     "modes": {
       "ai": "1 JUGADOR · CPU",
@@ -212,7 +222,11 @@
       "resignMessage": "¿Seguro, capitán? Tus barcos se hundirán y perderás la batalla.",
       "resignConfirm": "▶ RENDIRSE",
       "logTab": "BITÁCORA",
-      "disconnected": "RIVAL DESCONECTADO · {time}"
+      "disconnected": "RIVAL DESCONECTADO · {time}",
+      "mobile": {
+        "pickTarget": "ELIGE UN BLANCO",
+        "boards": "Tableros"
+      }
     },
     "chat": {
       "tab": "CHAT",
@@ -312,7 +326,10 @@
       "copyCode": "COPIAR CÓDIGO",
       "copyLink": "COPIAR ENLACE",
       "copied": "COPIADO ✓",
-      "whatsapp": "COMPARTIR WHATSAPP"
+      "whatsapp": "COMPARTIR WHATSAPP",
+      "mobile": {
+        "players": "CAPITANES"
+      }
     },
     "match": {
       "title": "BUSCANDO RIVAL",
@@ -401,6 +418,24 @@
         "drag": {
           "key": "ARRASTRAR",
           "text": "Lleva un barco de la lista al mar"
+        }
+      },
+      "touch": {
+        "place": {
+          "key": "TOCAR",
+          "text": "Elige un barco de la lista y toca una casilla del mar."
+        },
+        "drag": {
+          "key": "ARRASTRAR",
+          "text": "Mantén un barco de la lista o del mar y llévalo donde quieras."
+        },
+        "rotate": {
+          "key": "↻ GIRAR",
+          "text": "Pulsa el botón girar, toca otra vez el barco elegido o mantenlo pulsado."
+        },
+        "fire": {
+          "key": "TOCAR",
+          "text": "En batalla, toca una casilla de aguas enemigas: ¡fuego!"
         }
       }
     },
@@ -509,7 +544,16 @@
         "user_blocked": "Bloqueaste a este capitán.",
         "account_required": "Necesitas una cuenta para esto.",
         "unknown": "Algo salió mal. Inténtalo de nuevo."
+      },
+      "mobile": {
+        "actions": "OPCIONES"
       }
+    },
+    "mobile": {
+      "play": "JUGAR",
+      "tabs": "Navegación principal",
+      "rotateTitle": "PON EL MÓVIL EN VERTICAL",
+      "rotateText": "En el móvil, Amiral Battı se juega en vertical. Gira tu dispositivo, capitán."
     }
   }
 }

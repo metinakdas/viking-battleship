@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 
-import { PxButton, Txt } from '@/features/arcade/kit';
+import { PxButton, Txt, useLayout } from '@/features/arcade/kit';
+import { M, MButton } from '@/features/arcade/mobile';
 import { BigTitle, CenterCard } from '@/features/arcade/screens/FlowScreens';
 import { RoomScreen } from '@/features/arcade/screens/RoomScreen';
 import { A } from '@/features/arcade/theme';
@@ -21,6 +22,8 @@ export default function RoomRoute() {
   const [room, setRoom] = useState<Room | null>(null);
   const [error, setError] = useState<string | null>(null);
   const entered = useRef<string | null>(null);
+  // Telefon: gerçek css pikseli (tuval yok).
+  const { phone } = useLayout();
 
   useEffect(() => {
     if (!player || !raw || entered.current === raw) return;
@@ -61,22 +64,31 @@ export default function RoomRoute() {
     return (
       <CenterCard chip={t('arcade.modes.online')}>
         <BigTitle color={A.red}>{t('arcade.room.notFound')}</BigTitle>
-        <Txt size={34} align="center" color={A.textSoft} role="alert">
+        <Txt size={phone ? M.vt.body : 34} align="center" color={A.textSoft} role="alert">
           {(error ?? t('room.errors.not_found')).toLocaleUpperCase(upperLocale())}
         </Txt>
-        <PxButton
-          label={t('arcade.flow.menu')}
-          variant="secondary"
-          onPress={() => router.replace('/lobby')}
-          style={{ alignSelf: 'stretch' }}
-        />
+        {phone ? (
+          <MButton
+            label={t('arcade.flow.menu')}
+            variant="secondary"
+            onPress={() => router.replace('/lobby')}
+            style={{ alignSelf: 'stretch' }}
+          />
+        ) : (
+          <PxButton
+            label={t('arcade.flow.menu')}
+            variant="secondary"
+            onPress={() => router.replace('/lobby')}
+            style={{ alignSelf: 'stretch' }}
+          />
+        )}
       </CenterCard>
     );
   }
   if (!room) {
     return (
       <CenterCard>
-        <Txt font="press" size={28} align="center" color={A.yellow}>
+        <Txt font="press" size={phone ? M.press.label : 28} align="center" color={A.yellow}>
           {t('arcade.room.joining')}
         </Txt>
       </CenterCard>

@@ -2,7 +2,8 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Txt } from '@/features/arcade/kit';
+import { Txt, useLayout } from '@/features/arcade/kit';
+import { M } from '@/features/arcade/mobile';
 import { PxChat } from '@/features/arcade/PxChat';
 import { BattleScreen } from '@/features/arcade/screens/BattleScreen';
 import {
@@ -187,10 +188,14 @@ function ConnectionNotice({
 }) {
   const down = snapshot.opponentConnection === 'disconnected';
   const left = useCountdown(snapshot.reconnectEndsAt);
+  // Telefon: gerçek css pikseli; gösterecek bir şey yokken boş kutu aralık eklemesin.
+  const { phone } = useLayout();
+  const dev = __DEV__ && Boolean(session.transport.simulateOpponentDisconnect);
+  if (phone && !down && !dev) return null;
   return (
     <View style={styles.notice}>
       {down ? (
-        <Txt size={32} align="center" color={A.red} role="alert">
+        <Txt size={phone ? M.vt.body : 32} align="center" color={A.red} role="alert">
           {t('arcade.battle.disconnected', { time: left === null ? '' : formatSeconds(left) })}
         </Txt>
       ) : null}
@@ -203,7 +208,7 @@ function ConnectionNotice({
               : session.transport.simulateOpponentDisconnect?.()
           }
         >
-          <Txt size={26} align="center" color={A.faded}>
+          <Txt size={phone ? M.vt.small : 26} align="center" color={A.faded}>
             {down ? t('battle.devReconnect') : t('battle.devDisconnect')}
           </Txt>
         </Pressable>

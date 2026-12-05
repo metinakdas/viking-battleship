@@ -20,6 +20,7 @@ eskisi gibi sahte (cihazda) servislerle çalışır. Geliştirme ve testler sunu
 supabase/
   migrations/20261203000000_init.sql  Tablolar, RLS, fonksiyonlar, Realtime yetkileri, pg_cron
   migrations/20261205000000_friendship_broadcast.sql  Arkadaşlık değişikliğini Broadcast ile bildirir
+  migrations/20261206000001_security_hardening.sql    Hız sınırları, temizlik, private şema, ad kuralları
   tests/schema.test.ts                SQL'in testleri (PGlite = WASM PostgreSQL, sunucu gerekmez)
   tests/supabaseStubs.sql             Testler için auth/realtime şemalarının taklidi
 .github/workflows/keep-alive.yml      Supabase'i uyutmayan zamanlanmış iş
@@ -73,7 +74,22 @@ tetiklenmez (arkadaşlıktan çıkarma, reddetme ve engelleme karşı tarafa ula
   da sıra geçişi uygular. Hükmen galibiyet `claim_disconnect_win` ile, sunucunun kendi nabız
   kaydına bakılarak verilir.
 - İstatistikler (`wins`, `losses`, `shots`, `hits`) yalnızca sunucu fonksiyonlarınca yazılır.
-- Misafirler arkadaşlık ve özel mesaj kullanamaz; misafir adları benzersiz değildir.
+- Misafirler arkadaşlık ve özel mesaj kullanamaz; misafir adları kendi aralarında benzersiz
+  değildir ama bir hesabın adını birebir alamaz. Adlarda görünmez/yön değiştiren karakterler
+  reddedilir, ad NFKC ile normalleştirilir.
+- Hız sınırları (`private.rate_limits`): özel mesaj dakikada 20 / günde 500, arkadaşlık
+  işlemleri saatte 60, maç açma saatte 30. Aşılınca `rate_limited` hatası döner.
+- RLS yardımcısı `are_friends` API'ye açık olmayan `private` şemasındadır. Yeni fonksiyonlar
+  kimseye kendiliğinden EXECUTE vermez; yetki her fonksiyona tek tek verilir.
+- Süresi dolmuş turda atış reddedilir (`turn_expired`). Tek atış yapılmadan biten maç
+  istatistiğe yazılmaz. Rövanş yalnızca maç bittikten sonraki 5 dakikada ve iki oyuncu da
+  boştayken açılır.
+- Maç içi sohbette gönderen kimliği yükten değil, kanalın bilinen rakibinden alınır.
+- `online` Presence kanalı oturum açmış herkese açıktır ve anahtarı istemci seçer: çevrimiçi /
+  oyunda durumu yalnızca bilgi amaçlıdır, gizli değildir ve değiştirilmiş bir istemciyle taklit
+  edilebilir. Hiçbir yetki kararı bu duruma dayanmamalıdır.
+- `public/_headers`: CSP, çerçeveleme yasağı ve diğer güvenlik başlıkları (Cloudflare Pages).
+  Supabase projesi değişirse CSP'deki `connect-src` adresi de güncellenmeli.
 - Kurallar istemci motoruyla (`src/game`) birebir aynıdır. Testler aynı rastgele oyunu hem
   motorda hem veritabanında oynatıp her atışı karşılaştırır.
 
@@ -101,6 +117,15 @@ kullanıcıya bilgi mesajı gösterir.
 ```bash
 cp .env.example .env    # değerleri doldur
 npx expo start
+```
+
+Canlı veritabanına dokunmadan (cihaz içi sahte servislerle) web derlemesi almak için `.env`
+yüklenmemeli **ve Metro önbelleği temizlenmeli**; `--clear` olmadan Metro eski paketi yeniden
+kullanır ve derleme yine canlı Supabase'e bağlanır:
+
+```bash
+EXPO_NO_DOTENV=1 npx expo export --platform web --clear --output-dir <klasör>
+grep -c <proje-ref> <klasör>/_expo/static/js/web/entry-*.js   # 0 olmalı
 ```
 
 ### 3. Cloudflare Pages

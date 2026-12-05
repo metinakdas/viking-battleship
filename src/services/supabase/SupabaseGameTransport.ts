@@ -125,7 +125,10 @@ export class SupabaseGameTransport implements GameTransport {
         { event: 'INSERT', schema: 'public', table: 'moves', filter: `match_id=eq.${match.id}` },
         (p) => this.applyMoves([p.new as MoveRow]),
       )
-      .on('broadcast', { event: 'chat' }, ({ payload }) => chat.receive(this.channelName, payload))
+      // Kanalda benden başka yalnızca rakip olabilir (RLS); kimlik yükten alınmaz.
+      .on('broadcast', { event: 'chat' }, ({ payload }) =>
+        chat.receive(this.channelName, payload, this.opponent),
+      )
       .on('presence', { event: 'sync' }, () => this.onPresence())
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {

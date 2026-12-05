@@ -128,7 +128,13 @@
       "back": "◂ RETOUR",
       "footer": "◎ TOUCHE LA MER, COULE LES NAVIRES",
       "or": "OU",
-      "guestCta": "⚓ JOUER EN INVITÉ"
+      "guestCta": "⚓ JOUER EN INVITÉ",
+      "mobile": {
+        "loginTitle": "CONNEXION",
+        "guestTitle": "CAPITAINE INVITÉ",
+        "registerTitle": "S'INSCRIRE",
+        "guestText": "Choisis un nom et prends la mer. Ta progression reste sur cet appareil."
+      }
     },
     "header": {
       "tagline": "MAÎTRE DES MERS"
@@ -176,7 +182,11 @@
       "rotate": "↻ PIVOTER",
       "random": "HASARD",
       "clear": "VIDER",
-      "readyButton": "PRÊT AU COMBAT ▶"
+      "readyButton": "PRÊT AU COMBAT ▶",
+      "mobile": {
+        "hint": "Choisis un navire, puis touche une case. Glisse pour déplacer, ↻ pour pivoter.",
+        "done": "Flotte complète. Prêt quand tu l’es !"
+      }
     },
     "modes": {
       "ai": "1 JOUEUR · CPU",
@@ -212,7 +222,11 @@
       "resignMessage": "Sûr, capitaine ? Tes navires sombrent et tu perds la bataille.",
       "resignConfirm": "▶ ABANDONNER",
       "logTab": "JOURNAL",
-      "disconnected": "ENNEMI DÉCONNECTÉ · {time}"
+      "disconnected": "ENNEMI DÉCONNECTÉ · {time}",
+      "mobile": {
+        "pickTarget": "CHOISIS UNE CIBLE",
+        "boards": "Grilles"
+      }
     },
     "chat": {
       "tab": "CHAT",
@@ -312,7 +326,10 @@
       "copyCode": "COPIER LE CODE",
       "copyLink": "COPIER LE LIEN",
       "copied": "COPIÉ ✓",
-      "whatsapp": "PARTAGER WHATSAPP"
+      "whatsapp": "PARTAGER WHATSAPP",
+      "mobile": {
+        "players": "CAPITAINES"
+      }
     },
     "match": {
       "title": "RECHERCHE",
@@ -401,6 +418,24 @@
         "drag": {
           "key": "GLISSER",
           "text": "Mettre un navire à l'eau"
+        }
+      },
+      "touch": {
+        "place": {
+          "key": "TOUCHER",
+          "text": "Choisis un navire dans la liste, puis touche une case de la mer."
+        },
+        "drag": {
+          "key": "GLISSER",
+          "text": "Maintiens un navire dans la liste ou sur la mer et déplace-le."
+        },
+        "rotate": {
+          "key": "↻ PIVOTER",
+          "text": "Bouton pivoter, touche à nouveau le navire choisi ou fais un appui long."
+        },
+        "fire": {
+          "key": "TOUCHER",
+          "text": "En bataille, touche une case des eaux ennemies : feu !"
         }
       }
     },
@@ -509,7 +544,16 @@
         "user_blocked": "Tu as bloqué ce capitaine.",
         "account_required": "Il faut un compte pour cela.",
         "unknown": "Une erreur est survenue. Réessaie."
+      },
+      "mobile": {
+        "actions": "OPTIONS"
       }
+    },
+    "mobile": {
+      "play": "JOUER",
+      "tabs": "Navigation principale",
+      "rotateTitle": "TIENS TON TÉLÉPHONE DROIT",
+      "rotateText": "Sur téléphone, Amiral Battı se joue en mode portrait. Redresse ton appareil, capitaine."
     }
   }
 }

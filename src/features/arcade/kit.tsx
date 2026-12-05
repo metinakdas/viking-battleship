@@ -22,41 +22,45 @@ import { playSound } from '@/services/sound';
 
 import { NightSeaBackground } from './NightSeaBackground';
 import { PIXEL_ART } from './pixelArt';
-import { A, doubleFrame, FONT, hudShadow, panelStyle, STAGE_H, STAGE_W, themed } from './theme';
+import { stageLayout, type DeviceEnv, type StageLayout } from './layout';
+import { A, doubleFrame, FONT, hudShadow, panelStyle, themed } from './theme';
 
 /* ───────────── Sahne: tasarım tuvali, ekrana en-boy oranı korunarak ölçeklenir ───────────── */
 
-/** Dikey (telefon) tuvali: 720×1280. Yatay: tasarımın 1920×1080'i. */
-export const PORTRAIT_W = 720;
-export const PORTRAIT_H = 1280;
+export { PHONE_MAX, PORTRAIT_H, PORTRAIT_W, stageLayout } from './layout';
+export type { DeviceEnv, StageLayout } from './layout';
 
-export type StageLayout = {
-  /** Dikey ekran: her ekranın tek sütunlu mobil yerleşimi kullanılır. */
-  portrait: boolean;
-  /** İçerik kutusu (tasarım pikseli) */
-  W: number;
-  H: number;
-  /** Tasarım pikseli → ekran pikseli */
-  k: number;
-};
+const coarseQuery =
+  Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(pointer: coarse)')
+    : null;
 
-export function stageLayout(width: number, height: number): StageLayout {
-  const portrait = height > width;
-  const W = portrait ? PORTRAIT_W : STAGE_W;
-  const H = portrait ? PORTRAIT_H : STAGE_H;
-  return { portrait, W, H, k: Math.min(width / W, height / H) };
+/** Geçerli cihaz bilgisi (render sırasında okunur; yön değişince pencere de yeniden boyutlanır). */
+export function deviceEnv(width: number, height: number): DeviceEnv {
+  if (Platform.OS !== 'web') return { coarse: true, landscape: width > height };
+  const coarse = coarseQuery?.matches ?? false;
+  const type = typeof screen !== 'undefined' ? screen.orientation?.type : undefined;
+  const landscape = type
+    ? type.startsWith('landscape')
+    : typeof screen !== 'undefined' && screen.width && screen.height
+      ? screen.width > screen.height
+      : width > height;
+  return { coarse, landscape };
 }
 
 /** Geçerli yerleşim (pencere boyutu değişince güncellenir). */
 export function useLayout(): StageLayout {
   const { width, height } = useWindowDimensions();
-  return stageLayout(width, height);
+  return stageLayout(width, height, deviceEnv(width, height));
 }
 
 const StageScale = createContext(1);
 
 /** Sahne düzeyinde pencere: küçük kutuların içindeki düğmeler (ör. dil) pencereyi tuvalin ortasında açar. */
 const StageModal = createContext<(node: ReactNode | null) => void>(() => {});
+/** Telefon kabuğu (mobile.tsx MScreen) aynı bağlamları sağlar. */
+export const StageScaleProvider = StageScale.Provider;
+export const StageModalProvider = StageModal.Provider;
 export const useStageModal = () => useContext(StageModal);
 
 /** Tuvalin ekrandaki ölçeği (dokunma koordinatlarını tuval pikseline çevirmek için). */
@@ -82,7 +86,7 @@ export type StageProps = {
 export function Stage({ dim, children, overlay, onShipHit }: StageProps) {
   const { width, height } = useWindowDimensions();
   const [modal, setModal] = useState<ReactNode | null>(null);
-  const { W, H, k } = stageLayout(width, height);
+  const { W, H, k } = stageLayout(width, height, deviceEnv(width, height));
   const sw = width / k;
   const sh = height / k;
   return (
