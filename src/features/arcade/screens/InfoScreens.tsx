@@ -8,6 +8,7 @@ import { isRtl, t, upperLocale } from '@/i18n';
 import type { GridConfig } from '../canvas/pixelGrid';
 import { GameHeader } from '../chrome';
 import { GridBoard, GridInFlow } from '../GridBoard';
+import { PixelAvatar } from '../PixelAvatar';
 import { PixelGrid } from '../PixelGrid';
 import {
   Chip,
@@ -104,7 +105,8 @@ export function ScoresScreen({
   highlightId?: string;
   onBack: () => void;
 }) {
-  const blink = useBlink(450);
+  // Yalnızca yanıp sönecek bir kayıt varken sayar (yoksa ekran saniyede iki kez render olurdu).
+  const blink = useBlink(450, Boolean(highlightId));
   const { portrait, phone } = useLayout();
   if (phone)
     return (
@@ -195,6 +197,7 @@ export type ProfileSummary = {
 /** Oyuncu kartı: istatistikler + son seferler | hesap (misafir → hesaba dönüştür). */
 export function ProfileScreen({
   name,
+  avatar,
   isGuest,
   email,
   summary,
@@ -203,6 +206,8 @@ export function ProfileScreen({
   onBack,
 }: {
   name: string;
+  /** Oyuncunun piksel avatarı ("captain:red"); yoksa arma. */
+  avatar?: string;
   isGuest: boolean;
   email?: string | null;
   summary: ProfileSummary;
@@ -217,6 +222,7 @@ export function ProfileScreen({
     return (
       <ProfilePhone
         name={name}
+        avatar={avatar}
         isGuest={isGuest}
         email={email}
         summary={summary}
@@ -231,7 +237,11 @@ export function ProfileScreen({
       <Panel style={portrait ? styles.panelP : styles.profileLeft}>
         <View style={styles.idRow}>
           <Frame color={A.cyan} shadow={8} style={styles.badge}>
-            <PixelArtView art="emblem" width={portrait ? 80 : 128} height={portrait ? 70 : 112} />
+            {avatar ? (
+              <PixelAvatar avatar={avatar} size={portrait ? 80 : 128} />
+            ) : (
+              <PixelArtView art="emblem" width={portrait ? 80 : 128} height={portrait ? 70 : 112} />
+            )}
           </Frame>
           <View style={{ flex: 1, gap: 12 }}>
             <Txt font="press" size={24} color={A.muted}>
@@ -700,6 +710,7 @@ function PhoneStat({
 
 function ProfilePhone({
   name,
+  avatar,
   isGuest,
   email,
   summary,
@@ -709,6 +720,7 @@ function ProfilePhone({
   onBack,
 }: {
   name: string;
+  avatar?: string;
   isGuest: boolean;
   email?: string | null;
   summary: ProfileSummary;
@@ -734,7 +746,11 @@ function ProfilePhone({
       <PhoneFormScroll>
         <MPanel style={ps.idCard}>
           <View style={ps.badge}>
-            <PixelArtView art="emblem" width={48} height={42} />
+            {avatar ? (
+              <PixelAvatar avatar={avatar} size={48} />
+            ) : (
+              <PixelArtView art="emblem" width={48} height={42} />
+            )}
           </View>
           <View style={ps.grow}>
             <Txt

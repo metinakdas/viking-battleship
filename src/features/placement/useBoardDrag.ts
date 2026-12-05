@@ -18,6 +18,7 @@ import {
 } from '@/game';
 
 import {
+  centerOffset,
   grabOffset,
   originFromGrab,
   shipAt,
@@ -48,9 +49,13 @@ type Options = {
   touchLift?: boolean;
 };
 
+/** Tıklamanın sürüklemeye dönmemesi için eşik (px): fare/parmak titremesi bunu geçmez. */
+const DRAG_THRESHOLD = 8;
+
 /**
- * Sürükle-bırak: tahtadaki gemiyi taşı ya da listeden tahtaya çek.
- * Tahta dışına bırakılan yerleşik gemi listeye döner.
+ * Sürükle-bırak: tahtadaki gemiyi taşı ya da listeden tahtaya çek. Bırakılan yer önizlemede
+ * gösterilen yerdir (sığdırma/kaydırma dahil). Geçersiz yere ya da tahta dışına bırakılan gemi
+ * geldiği yere döner. Sürükleme seçimi değiştirmez: bırakılan gemi sabitlenir.
  */
 export function useBoardDrag({
   state,
@@ -112,15 +117,13 @@ export function useBoardDrag({
     const finish = () => {
       const d = l.drag;
       if (!d) return;
-      if (d.cell) {
-        dispatch({
-          type: 'drop',
-          ship: d.ship,
-          origin: originFromGrab(d.cell, d.offset, d.orientation),
-        });
-      } else if (d.source === 'board') {
-        dispatch({ type: 'remove', ship: d.ship });
-      }
+      // Tahta dışı: hiçbir şey değişmez (tahtadaki gemi yerinde, listedeki listede kalır).
+      if (!d.cell) return;
+      dispatch({
+        type: 'drop',
+        ship: d.ship,
+        origin: originFromGrab(d.cell, d.offset, d.orientation),
+      });
     };
 
     // onFinalize, sürükleme hiç başlamasa da (basıp bırakma = tıklama) çağrılır;
@@ -158,7 +161,7 @@ export function useBoardDrag({
 
     const boardPan = Gesture.Pan()
       .runOnJS(true)
-      .minDistance(4)
+      .minDistance(DRAG_THRESHOLD)
       // onStart, hareketin ETKİNLEŞTİĞİ andaki konumu verir (minDistance kadar kaymış; web'de
       // translation da 0 gelir). Hangi gemiyi tuttuğumuzu ilk dokunulan noktadan bul.
       .onBegin((e) => {
@@ -169,7 +172,6 @@ export function useBoardDrag({
         const p = c ? shipAt(l.state.fleet, c) : null;
         if (!c || !p) return;
         measure();
-        dispatch({ type: 'select', ship: p.ship });
         const d: DragState = {
           ship: p.ship,
           offset: grabOffset(p, c),
@@ -192,19 +194,18 @@ export function useBoardDrag({
       if (cached) return cached;
       const g = Gesture.Pan()
         .runOnJS(true)
-        .minDistance(6)
+        .minDistance(DRAG_THRESHOLD)
         .onStart((e) => {
           measure();
           const st = l.state;
           const orientation = st.fleet.find((p) => p.ship === ship)?.orientation ?? st.orientation;
           const d: DragState = {
             ship,
-            offset: Math.floor(shipSize(ship) / 2),
+            offset: centerOffset(ship),
             orientation,
             cell: null,
             source: 'list',
           };
-          dispatch({ type: 'select', ship });
           l.lift = liftFor(e.pointerType, d);
           setDrag(d);
           moveGhost(e.absoluteX, e.absoluteY, d);
@@ -231,8 +232,8 @@ export function useBoardDrag({
       boardPan,
       listPan,
       measure,
-      /** Hücre tıklaması sürüklemenin artığı mı? (olay işleyicide çağrılır) */
-      shouldSuppressPress: () => Date.now() < l.suppressPressUntil,
+      /** Hücre tıklaması sürüklemenin parçası/artığı mı? (olay işleyicide çağrılır) */
+      shouldSuppressPress: () => l.drag !== null || Date.now() < l.suppressPressUntil,
     };
   }, [dispatch, ghost]);
 

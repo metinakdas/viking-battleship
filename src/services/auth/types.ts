@@ -1,4 +1,4 @@
-/** Avatar: "run:renk", ör. "algiz:red". Kalkan üstünde run olarak çizilir (features/auth/Avatar). */
+/** Avatar: "figür:renk", ör. "captain:red" (eski kayıtlarda "algiz:red"). Çizim: arcade/PixelAvatar. */
 export type AvatarId = `${string}:${string}`;
 
 /** Her yerde kullanılan oyuncu kimliği. Misafir ve girişli aynı şekle sahiptir. */
@@ -37,6 +37,10 @@ export type AuthErrorCode =
   /** Supabase: onay bağlantısı gönderildi; oturum onaydan sonra açılır. */
   | 'confirm_email'
   | 'rate_limited'
+  /** Sosyal giriş (Google, X, GitHub) sağlayıcıdan hatayla döndü ya da başlatılamadı. */
+  | 'oauth_failed'
+  /** Sosyal giriş sağlayıcısı sunucuda henüz açılmamış. */
+  | 'provider_disabled'
   | 'unknown';
 
 export class AuthError extends Error {
@@ -49,6 +53,9 @@ export class AuthError extends Error {
 }
 
 export type RegisterInput = { email: string; password: string; displayName: string };
+
+/** Sosyal giriş sağlayıcıları (Supabase Auth adlarıyla; X = OAuth 2.0). */
+export type OAuthProvider = 'google' | 'x' | 'github';
 
 export type AuthListener = (player: Player | null) => void;
 
@@ -65,6 +72,11 @@ export interface AuthService {
   login(identifier: string, password: string): Promise<Player>;
   register(input: RegisterInput): Promise<Player>;
   continueAsGuest(nickname: string, avatar?: AvatarId): Promise<Player>;
+  /**
+   * Sosyal giriş: sayfa sağlayıcıya yönlenir, dönüşte /auth/callback oturumu tamamlar ve
+   * returnPath'e gider. Yalnızca gerçek sunucuda ve web'de; yoksa arayüz düğmeleri kapatır.
+   */
+  signInWithProvider?(provider: OAuthProvider, returnPath: string): Promise<void>;
   /** Misafiri hesaba yükseltir; oyuncu kimliği (id) korunur. */
   upgradeGuestToAccount(input: RegisterInput): Promise<Player>;
   getProfile(playerId: string): Promise<AccountProfile | null>;

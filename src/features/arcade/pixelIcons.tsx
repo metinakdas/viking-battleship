@@ -1,12 +1,27 @@
-import Svg, { Rect } from 'react-native-svg';
+import { memo } from 'react';
+import Svg, { Path, Rect } from 'react-native-svg';
 
+import { gridToPaths } from './pixelPaths';
 import { A } from './theme';
+
+/** Simgenin '#' pikselleri tek yol (aynı görüntü, piksel başına bir SVG düğümü yerine bir). */
+const pathCache = new WeakMap<readonly string[], string>();
+function iconPath(rows: readonly string[]) {
+  let d = pathCache.get(rows);
+  if (d === undefined) {
+    const w = rows[0]?.length ?? 0;
+    d = gridToPaths(w, rows.length, (x, y) => (rows[y]?.[x] === '#' ? '#' : undefined))[0]?.d ?? '';
+    pathCache.set(rows, d);
+  }
+  return d;
+}
 
 /**
  * Tek renkli piksel simgeler: her satır bir piksel sırası, '#' dolu. Masaüstü üst çubuğu
- * (chrome.tsx) ve telefon kabuğu (mobile.tsx) aynı simgeleri kullanır.
+ * (chrome.tsx) ve telefon kabuğu (mobile.tsx) aynı simgeleri kullanır. memo: üst ekran her
+ * render olduğunda (sayaç, nişan) simge yeniden çizilmez.
  */
-export function PixelIcon({
+export const PixelIcon = memo(function PixelIcon({
   rows,
   color,
   width,
@@ -30,16 +45,10 @@ export function PixelIcon({
       {...({ shapeRendering: 'crispEdges' } as Record<string, string>)}
       aria-hidden
     >
-      {rows.flatMap((row, y) =>
-        [...row].map((ch, x) =>
-          ch === '#' ? (
-            <Rect key={x + '-' + y} x={x} y={y} width={1} height={1} fill={color} />
-          ) : null,
-        ),
-      )}
+      <Path d={iconPath(rows)} fill={color} />
     </Svg>
   );
-}
+});
 
 const SUN = [
   '.....#.....',

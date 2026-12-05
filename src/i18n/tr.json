@@ -33,7 +33,9 @@
       "name_taken": "Bu kaptan adı alınmış.",
       "email_not_confirmed": "E-postan henüz onaylanmadı. Gelen kutundaki bağlantıya tıkla.",
       "confirm_email": "Onay bağlantısı e-postana gönderildi. Onayladıktan sonra giriş yap.",
-      "rate_limited": "Çok fazla deneme. Biraz bekleyip tekrar dene."
+      "rate_limited": "Çok fazla deneme. Biraz bekleyip tekrar dene.",
+      "oauth_failed": "Sosyal giriş tamamlanamadı. Tekrar dene.",
+      "provider_disabled": "Bu giriş yöntemi henüz açık değil."
     }
   },
   "lobby": {
@@ -134,6 +136,46 @@
         "guestTitle": "MİSAFİR KAPTAN",
         "registerTitle": "KAYIT OL",
         "guestText": "Bir ad seç ve hemen denize açıl. İlerlemen bu cihazda saklanır."
+      },
+      "quick": {
+        "title": "HIZLI OYUN",
+        "play": "▶ OYNA",
+        "avatar": "AVATARIN",
+        "prev": "ÖNCEKİ AVATAR",
+        "next": "SONRAKİ AVATAR",
+        "random": "RASTGELE AVATAR",
+        "color": "RENK",
+        "language": "DİL",
+        "orWith": "YA DA ŞUNUNLA GİR",
+        "withProvider": "{provider} İLE GİR",
+        "haveAccount": "HESABIN VAR MI? GİRİŞ YAP",
+        "offline": "ÇEVRİMDIŞI MODDA KULLANILAMAZ",
+        "signingIn": "GİRİŞ YAPILIYOR…",
+        "callbackFailed": "GİRİŞ TAMAMLANAMADI",
+        "backToLogin": "◂ GİRİŞE DÖN",
+        "swipeHint": "KAYDIR YA DA OKLARA DOKUN",
+        "figures": {
+          "captain": "KAPTAN",
+          "admiral": "AMİRAL",
+          "pirate": "KORSAN",
+          "sailor": "TAYFA",
+          "lookout": "GÖZCÜ",
+          "cook": "AŞÇI",
+          "mermaid": "DENİZ KIZI",
+          "kraken": "KRAKEN",
+          "parrot": "PAPAĞAN",
+          "skeleton": "İSKELET",
+          "navigator": "ROTACI",
+          "gunner": "TOPÇU"
+        },
+        "colors": {
+          "red": "KIRMIZI",
+          "gold": "ALTIN",
+          "blue": "MAVİ",
+          "green": "YEŞİL",
+          "iron": "DEMİR",
+          "cream": "KREM"
+        }
       }
     },
     "header": {
@@ -183,8 +225,9 @@
       "random": "RASTGELE",
       "clear": "TEMİZLE",
       "readyButton": "SAVAŞA HAZIRIM ▶",
+      "hint": "Kareye tıkla: yerleştir · Sürükle: taşı · Gemiye tıkla ya da R: döndür",
       "mobile": {
-        "hint": "Bir gemi seç, tahtada bir kareye dokun. Sürükleyerek taşı, ↻ ile döndür.",
+        "hint": "Kareye dokun: seçili gemi oraya yerleşir. Sürükle: taşı. Gemiye dokun: döndür.",
         "done": "Filo tamam. Hazırsan savaşa başla!"
       }
     },

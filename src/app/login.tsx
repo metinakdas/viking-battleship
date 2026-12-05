@@ -6,21 +6,22 @@ import { safeNextPath } from '@/services/navigation';
 import { useAuthStore } from '@/store/authStore';
 
 /**
- * Giriş. Başarılı giriş ya da misafir → filo yerleştirme (CPU'ya karşı, tasarım §5.1);
- * paylaşılan oda linkiyle gelindiyse (?next=/room/…) önce misafir adı, sonra odaya.
+ * Giriş. Açılışta hızlı oyun (avatar + ad + dil → OYNA); başarılı giriş → mod menüsü.
+ * Paylaşılan oda linkiyle gelindiyse (?next=/room/…) girişten sonra odaya; sosyal girişte de
+ * dönüş yolu aynı (bkz. /auth/callback).
  */
 export default function Login() {
   const status = useAuthStore((s) => s.status);
   const { next } = useLocalSearchParams<{ next?: string }>();
   const hud = useHudScores(null);
-  const target = safeNextPath(next, '/lobby') as Href;
-  if (status === 'signedIn') return <Redirect href={target} />;
+  const target = safeNextPath(next, '/lobby');
+  if (status === 'signedIn') return <Redirect href={target as Href} />;
   return (
     <LoginScreen
-      initialMode={String(target).startsWith('/room/') ? 'guest' : 'login'}
       hiScore={hud.hi}
+      returnPath={target}
       onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-      onSuccess={() => router.replace(target)}
+      onSuccess={() => router.replace(target as Href)}
     />
   );
 }

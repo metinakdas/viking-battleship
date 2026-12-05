@@ -1022,3 +1022,95 @@ describe('güvenlik sıkılaştırması', () => {
     expect(left).toEqual(expect.arrayContaining([a.id, b.id, fresh.id, playing.id]));
   });
 });
+
+describe('sosyal giriş profilleri (Google, X, GitHub)', () => {
+  const NEW_AVATAR =
+    /^(captain|admiral|pirate|sailor|lookout|cook|mermaid|kraken|parrot|skeleton|navigator|gunner):(red|gold|blue|green|iron|cream)$/;
+
+  /** Sağlayıcıdan gelen kullanıcı: istemci 'username'/'avatar' göndermez, sağlayıcı alanları gelir. */
+  async function oauthUser(meta: Record<string, unknown>) {
+    counter += 1;
+    const rows = await admin<{ id: string }>(
+      `insert into auth.users (email, is_anonymous, raw_user_meta_data)
+       values ($1, false, $2::jsonb) returning id`,
+      [`oauth${counter}@test.dev`, JSON.stringify(meta)],
+    );
+    return { id: rows[0]!.id, guest: false } satisfies User;
+  }
+
+  it('GitHub: takma ad (user_name) kullanılır; hesap misafir değildir; avatar yeni setten', async () => {
+    const u = await oauthUser({
+      user_name: 'octo-cat',
+      preferred_username: 'octo-cat',
+      name: 'Octo Cat',
+      avatar_url: 'https://avatars.example/u/1',
+      provider_id: '1',
+    });
+    const p = await profile(u);
+    expect(p).toMatchObject({ username: 'octo-cat', is_guest: false });
+    expect(p.avatar_url).toMatch(NEW_AVATAR);
+  });
+
+  it('Google: görünen ad (name / full_name) kullanılır; fotoğraf adresi avatar olmaz', async () => {
+    const u = await oauthUser({
+      name: 'Ayşe Yılmaz',
+      full_name: 'Ayşe Yılmaz',
+      picture: 'https://lh3.example/photo.jpg',
+      avatar_url: 'https://lh3.example/photo.jpg',
+      email: 'ayse@example.com',
+    });
+    const p = await profile(u);
+    expect(p.username).toBe('Ayşe Yılmaz');
+    expect(p.avatar_url).toMatch(NEW_AVATAR);
+  });
+
+  it('X: önce kullanıcı adı; yalnızca görünen ad varsa emoji ve noktalama atılır', async () => {
+    const handle = await oauthUser({ user_name: 'deniz_kurdu', name: 'Deniz 🌊 Kurdu' });
+    expect((await profile(handle)).username).toBe('deniz_kurdu');
+    const named = await oauthUser({ name: 'Deniz 🌊 Kurdu' });
+    expect((await profile(named)).username).toBe('Deniz Kurdu');
+  });
+
+  it('uzun ve noktalamalı ad 16 karaktere kısalır ve geçerli olur', async () => {
+    const u = await oauthUser({ full_name: "Dr. John O'Neil-Smith Jr." });
+    const name = (await profile(u)).username;
+    expect(name).toBe('Dr John ONeil-Sm');
+    const ok = await admin<{ ok: boolean }>('select public.is_valid_username($1) as ok', [name]);
+    expect(ok[0]!.ok).toBe(true);
+  });
+
+  it('görünmez karakterler atılır; kullanılabilir ad yoksa "Kaptan"', async () => {
+    const zw = await oauthUser({ user_name: 'Al\u200Bice\u202E' });
+    expect((await profile(zw)).username).toBe('Alice');
+    const none = await oauthUser({ name: '🙂🙂', user_name: '..' });
+    expect((await profile(none)).username).toBe('Kaptan');
+    // İkinci "Kaptan" hesap adı olarak çakışır: sonuna rakam eklenir.
+    const empty = await oauthUser({});
+    expect((await profile(empty)).username).toMatch(/^Kaptan\d{5}$/);
+  });
+
+  it('hesap adı alınmışsa sonuna rakam eklenir (büyük/küçük harf duyarsız)', async () => {
+    await signUp('octo-cat');
+    const u = await oauthUser({ user_name: 'Octo-Cat' });
+    expect((await profile(u)).username).toMatch(/^Octo-Cat\d{5}$/);
+  });
+
+  it('hızlı oyun ve kayıt: gönderilen ad ve avatar korunur; bozuk avatar yeni setten seçilir', async () => {
+    const g = await signUp('Demir Björn', { guest: true, avatar: 'kraken:green' });
+    expect(await profile(g)).toMatchObject({
+      username: 'Demir Björn',
+      avatar_url: 'kraken:green',
+      is_guest: true,
+    });
+    const bad = await signUp('Kızıl Leif', { avatar: 'https://evil.example/x.png' });
+    expect((await profile(bad)).avatar_url).toMatch(NEW_AVATAR);
+  });
+
+  it('yardımcı fonksiyonlar istemciye kapalı', async () => {
+    const rows = await admin<{ anon: boolean; auth: boolean }>(
+      `select has_function_privilege('anon', 'private.clean_username(text)', 'execute') as anon,
+              has_function_privilege('authenticated', 'private.random_avatar()', 'execute') as auth`,
+    );
+    expect(rows[0]).toEqual({ anon: false, auth: false });
+  });
+});

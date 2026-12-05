@@ -29,9 +29,12 @@ export function aiFleet(rng: Rng): Fleet {
   return randomFleet(rng);
 }
 
-/** "Nişan alıyor" gecikmesi: 600–1200 ms. */
+/**
+ * "Nişan alıyor" gecikmesi: 400–600 ms. Oyuncunun güllesi ~0,38 sn'de düşer; CPU ondan hemen
+ * sonra ateş eder, böylece akış bekletmeden ama okunur kalır (önceden 0,6–1,2 sn idi).
+ */
 export function aiThinkDelayMs(rng: Rng): number {
-  return 600 + rng.int(601);
+  return 400 + rng.int(201);
 }
 
 export { densityMap } from './hard';

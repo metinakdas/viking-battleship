@@ -33,7 +33,9 @@
       "name_taken": "Ce nom de capitaine est pris.",
       "email_not_confirmed": "Ton e-mail n'est pas encore confirmé. Clique sur le lien reçu.",
       "confirm_email": "Un lien de confirmation a été envoyé. Connecte-toi après confirmation.",
-      "rate_limited": "Trop de tentatives. Patiente un peu et réessaie."
+      "rate_limited": "Trop de tentatives. Patiente un peu et réessaie.",
+      "oauth_failed": "La connexion sociale a échoué. Réessaie.",
+      "provider_disabled": "Ce mode de connexion n'est pas encore activé."
     }
   },
   "lobby": {
@@ -134,6 +136,46 @@
         "guestTitle": "CAPITAINE INVITÉ",
         "registerTitle": "S'INSCRIRE",
         "guestText": "Choisis un nom et prends la mer. Ta progression reste sur cet appareil."
+      },
+      "quick": {
+        "title": "PARTIE RAPIDE",
+        "play": "▶ JOUER",
+        "avatar": "TON AVATAR",
+        "prev": "AVATAR PRÉCÉDENT",
+        "next": "AVATAR SUIVANT",
+        "random": "AVATAR ALÉATOIRE",
+        "color": "COULEUR",
+        "language": "LANGUE",
+        "orWith": "OU CONNEXION AVEC",
+        "withProvider": "CONNEXION AVEC {provider}",
+        "haveAccount": "UN COMPTE ? CONNEXION",
+        "offline": "INDISPONIBLE HORS LIGNE",
+        "signingIn": "CONNEXION…",
+        "callbackFailed": "ÉCHEC DE LA CONNEXION",
+        "backToLogin": "◂ RETOUR CONNEXION",
+        "swipeHint": "GLISSE OU TOUCHE LES FLÈCHES",
+        "figures": {
+          "captain": "CAPITAINE",
+          "admiral": "AMIRAL",
+          "pirate": "PIRATE",
+          "sailor": "MATELOT",
+          "lookout": "VIGIE",
+          "cook": "COQ",
+          "mermaid": "SIRÈNE",
+          "kraken": "KRAKEN",
+          "parrot": "PERROQUET",
+          "skeleton": "SQUELETTE",
+          "navigator": "NAVIGATEUR",
+          "gunner": "CANONNIER"
+        },
+        "colors": {
+          "red": "ROUGE",
+          "gold": "OR",
+          "blue": "BLEU",
+          "green": "VERT",
+          "iron": "FER",
+          "cream": "CRÈME"
+        }
       }
     },
     "header": {
@@ -183,8 +225,9 @@
       "random": "HASARD",
       "clear": "VIDER",
       "readyButton": "PRÊT AU COMBAT ▶",
+      "hint": "Clic sur une case : placer · Glisser : déplacer · Clic sur un navire ou R : pivoter",
       "mobile": {
-        "hint": "Choisis un navire, puis touche une case. Glisse pour déplacer, ↻ pour pivoter.",
+        "hint": "Touche une case pour placer le navire choisi. Glisse pour déplacer, touche un navire pour pivoter.",
         "done": "Flotte complète. Prêt quand tu l’es !"
       }
     },

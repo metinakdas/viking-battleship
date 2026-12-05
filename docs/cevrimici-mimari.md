@@ -138,7 +138,44 @@ grep -c <proje-ref> <klasör>/_expo/static/js/web/entry-*.js   # 0 olmalı
 Site tek sayfalık uygulama olduğu için (404.html yok) Pages bilinmeyen adresleri `index.html`'e
 yönlendirir; `/room/KOD` ve `/game/<id>` gibi linkler doğrudan açılır.
 
-### 4. GitHub Actions (keep-alive)
+### 4. Sosyal giriş (Google, X, GitHub)
+
+Giriş ekranı açılışta "hızlı oyun" gösterir: avatar + kaptan adı + dil → **OYNA** (anonim
+oturum). Altındaki Google / Twitter (X) / GitHub düğmeleri `signInWithOAuth` ile sağlayıcıya
+yönlendirir; dönüş adresi `/auth/callback?next=…`, oturumu istemci adresten alır
+(`detectSessionInUrl`, implicit akış). Profil `handle_new_user` tetikleyicisinde sağlayıcının
+takma adından/adından türetilir, avatar piksel denizci setinden rastgele atanır
+(`20261206000002_oauth_profiles.sql`). Sağlayıcı panelde açık değilse düğme "henüz açık değil"
+der (Auth ayarları `/auth/v1/settings` ile sorulur). Native uygulamada düğmeler gizlidir.
+
+Her sağlayıcı için geri dönüş (callback) adresi aynıdır:
+`https://angtlhyuzpkrmfmxwjbf.supabase.co/auth/v1/callback`
+
+1. **Google**: [Google Cloud Console](https://console.cloud.google.com) → APIs & Services →
+   OAuth consent screen (External, uygulama adı, destek e-postası; kapsamlar: `email`,
+   `profile`, `openid`) → Credentials → Create credentials → OAuth client ID → Web application.
+   Authorized JavaScript origins: `https://amiral-batti.pages.dev`; Authorized redirect URIs:
+   yukarıdaki callback adresi. Client ID ve Client secret'ı kopyala.
+2. **X (Twitter)**: [developer.x.com](https://developer.x.com) → Projects & Apps → uygulama →
+   User authentication settings → Set up: OAuth 2.0 açık, App type "Web App", Callback URI:
+   callback adresi, Website URL: `https://amiral-batti.pages.dev`; "Request email from users"
+   açık. Keys and tokens → OAuth 2.0 Client ID ve Client Secret'ı kopyala.
+3. **GitHub**: GitHub → Settings → Developer settings → OAuth Apps → New OAuth App. Homepage
+   URL: `https://amiral-batti.pages.dev`; Authorization callback URL: callback adresi. Client ID
+   ve yeni oluşturulan Client secret'ı kopyala.
+4. **Supabase → Authentication → Sign In / Providers**: **Google**, **X / Twitter (OAuth 2.0)**
+   (eski "Twitter (OAuth 1.0a)" değil) ve **GitHub**'ı aç; her birine Client ID ve Client
+   Secret'ı yapıştır → Save.
+5. **Supabase → Authentication → URL Configuration → Redirect URLs**:
+   `https://amiral-batti.pages.dev/**` ekle (yerelde denemek için ayrıca
+   `http://localhost:8081/**`). Site URL `https://amiral-batti.pages.dev` kalır.
+6. Migration'ı uygula: SQL Editor → `supabase/migrations/20261206000002_oauth_profiles.sql`.
+
+Aynı e-postayla önceden e-posta/şifre hesabı açılmışsa Supabase sağlayıcı kimliğini o hesaba
+bağlar (yeni profil açılmaz). Sağlayıcının profil fotoğrafı kullanılmaz (CSP `img-src` yalnızca
+kendi kaynağımız); herkes piksel avatarla görünür.
+
+### 5. GitHub Actions (keep-alive)
 
 Depo → Settings → Secrets and variables → Actions:
 `SUPABASE_URL`, `SUPABASE_ANON_KEY` (publishable anahtar). Actions sekmesinden

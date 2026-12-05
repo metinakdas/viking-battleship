@@ -18,7 +18,7 @@ import {
   PxButton,
   Stage,
   Txt,
-  useBlink,
+  Blink,
   useLayout,
   CoinIcon,
 } from '../kit';
@@ -119,7 +119,6 @@ export function WaitingScreen({
   modeLabel: string;
   onLeave: () => void;
 }) {
-  const blink = useBlink(600);
   const { phone } = useLayout();
   const ts = phone ? M.vt.body : 36;
   return (
@@ -134,7 +133,7 @@ export function WaitingScreen({
       >
         {t('arcade.flow.waiting', { name: up(opponentName) })}
         <Txt size={ts} color={A.yellow}>
-          {blink ? ' ■' : '  '}
+          <Blink ms={600}>{(on) => (on ? ' ■' : '  ')}</Blink>
         </Txt>
       </Txt>
       {phone ? (
@@ -166,7 +165,6 @@ export function HandoffScreen({
   from: string;
   onReady: () => void;
 }) {
-  const blink = useBlink(500);
   const { phone } = useLayout();
   return (
     <CenterCard chip={t('arcade.modes.hotseat')}>
@@ -191,15 +189,19 @@ export function HandoffScreen({
       ) : (
         <PxButton label={t('arcade.flow.handoffReady')} onPress={onReady} style={styles.stretch} />
       )}
-      <Txt
-        font="press"
-        size={phone ? M.press.label : 24}
-        align="center"
-        color={blink ? A.yellow : 'transparent'}
-        aria-hidden
-      >
-        {t('arcade.flow.handoffBlink')}
-      </Txt>
+      <Blink ms={500}>
+        {(on) => (
+          <Txt
+            font="press"
+            size={phone ? M.press.label : 24}
+            align="center"
+            color={on ? A.yellow : 'transparent'}
+            aria-hidden
+          >
+            {t('arcade.flow.handoffBlink')}
+          </Txt>
+        )}
+      </Blink>
     </CenterCard>
   );
 }
@@ -239,7 +241,6 @@ export function GameOverScreen({
   const iWon = view.winner === view.mySeat;
   const winner = iWon ? me : opponent;
   const loser = iWon ? opponent : me;
-  const blink = useBlink(400);
   const theirName = opponentName ?? up(opponent.displayName);
   const { portrait, phone } = useLayout();
   const { width } = useWindowDimensions();
@@ -385,9 +386,13 @@ export function GameOverScreen({
             </View>
           ) : null}
           {newHigh ? (
-            <Txt font="press" size={M.press.label} color={blink ? A.yellow : A.pink}>
-              {t('arcade.over.newHigh')}
-            </Txt>
+            <Blink ms={400}>
+              {(on) => (
+                <Txt font="press" size={M.press.label} color={on ? A.yellow : A.pink}>
+                  {t('arcade.over.newHigh')}
+                </Txt>
+              )}
+            </Blink>
           ) : null}
         </MPanel>
         <MSegment
@@ -450,9 +455,13 @@ export function GameOverScreen({
                 </Txt>
                 {gold ? <GoldDelta gold={gold} /> : null}
                 {newHigh ? (
-                  <Txt font="press" size={24} color={blink ? A.yellow : A.pink}>
-                    {t('arcade.over.newHigh')}
-                  </Txt>
+                  <Blink ms={400}>
+                    {(on) => (
+                      <Txt font="press" size={24} color={on ? A.yellow : A.pink}>
+                        {t('arcade.over.newHigh')}
+                      </Txt>
+                    )}
+                  </Blink>
                 ) : null}
               </View>
             ) : null}
@@ -555,13 +564,19 @@ export function GameOverScreen({
             <Txt font="press" size={44} color={A.text} shadow={`4px 4px 0px ${A.bgDeep}`}>
               {hudScore(score)}
             </Txt>
-            <Txt
-              font="press"
-              size={24}
-              color={newHigh && blink ? A.yellow : newHigh ? A.pink : 'transparent'}
-            >
-              {t('arcade.over.newHigh')}
-            </Txt>
+            {newHigh ? (
+              <Blink ms={400}>
+                {(on) => (
+                  <Txt font="press" size={24} color={on ? A.yellow : A.pink}>
+                    {t('arcade.over.newHigh')}
+                  </Txt>
+                )}
+              </Blink>
+            ) : (
+              <Txt font="press" size={24} color="transparent">
+                {t('arcade.over.newHigh')}
+              </Txt>
+            )}
             {gold ? <GoldDelta gold={gold} /> : null}
           </View>
         ) : null}

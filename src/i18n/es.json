@@ -33,7 +33,9 @@
       "name_taken": "Ese nombre de capitán ya existe.",
       "email_not_confirmed": "Tu correo aún no está confirmado. Pulsa el enlace de tu bandeja de entrada.",
       "confirm_email": "Te enviamos un enlace de confirmación. Inicia sesión después de confirmar.",
-      "rate_limited": "Demasiados intentos. Espera un poco y vuelve a intentarlo."
+      "rate_limited": "Demasiados intentos. Espera un poco y vuelve a intentarlo.",
+      "oauth_failed": "No se pudo completar el acceso social. Inténtalo de nuevo.",
+      "provider_disabled": "Este método de acceso aún no está activado."
     }
   },
   "lobby": {
@@ -134,6 +136,46 @@
         "guestTitle": "CAPITÁN INVITADO",
         "registerTitle": "REGISTRARSE",
         "guestText": "Elige un nombre y zarpa ya. Tu progreso se guarda en este dispositivo."
+      },
+      "quick": {
+        "title": "PARTIDA RÁPIDA",
+        "play": "▶ JUGAR",
+        "avatar": "TU AVATAR",
+        "prev": "AVATAR ANTERIOR",
+        "next": "AVATAR SIGUIENTE",
+        "random": "AVATAR ALEATORIO",
+        "color": "COLOR",
+        "language": "IDIOMA",
+        "orWith": "O ENTRA CON",
+        "withProvider": "ENTRAR CON {provider}",
+        "haveAccount": "¿TIENES CUENTA? ENTRA",
+        "offline": "NO DISPONIBLE SIN CONEXIÓN",
+        "signingIn": "ENTRANDO…",
+        "callbackFailed": "NO SE PUDO ENTRAR",
+        "backToLogin": "◂ VOLVER A ENTRAR",
+        "swipeHint": "DESLIZA O TOCA LAS FLECHAS",
+        "figures": {
+          "captain": "CAPITÁN",
+          "admiral": "ALMIRANTE",
+          "pirate": "PIRATA",
+          "sailor": "MARINERO",
+          "lookout": "VIGÍA",
+          "cook": "COCINERO",
+          "mermaid": "SIRENA",
+          "kraken": "KRAKEN",
+          "parrot": "LORO",
+          "skeleton": "ESQUELETO",
+          "navigator": "NAVEGANTE",
+          "gunner": "ARTILLERO"
+        },
+        "colors": {
+          "red": "ROJO",
+          "gold": "ORO",
+          "blue": "AZUL",
+          "green": "VERDE",
+          "iron": "HIERRO",
+          "cream": "CREMA"
+        }
       }
     },
     "header": {
@@ -183,8 +225,9 @@
       "random": "AZAR",
       "clear": "BORRAR",
       "readyButton": "LISTO PARA LA BATALLA ▶",
+      "hint": "Clic en una casilla: colocar · Arrastrar: mover · Clic en un barco o R: girar",
       "mobile": {
-        "hint": "Elige un barco y toca una casilla. Arrastra para mover, ↻ para girar.",
+        "hint": "Toca una casilla para colocar el barco elegido. Arrastra para mover, toca un barco para girarlo.",
         "done": "Flota completa. ¡Cuando quieras!"
       }
     },

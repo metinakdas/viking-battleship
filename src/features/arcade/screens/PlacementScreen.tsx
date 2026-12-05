@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
-import { Animated, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -12,6 +12,7 @@ import {
   originFromGrab,
   placementReducer,
   shipAt,
+  tapPreview,
   unplacedShips,
   useBoardDrag,
   type DropPreview,
@@ -29,6 +30,7 @@ import { GridBoard, GridInFlow, PhoneGrid, phoneCell, phoneGridHeight } from '..
 import { Chip, deviceEnv, Panel, PixelArtView, PxButton, Stage, stageLayout, Txt } from '../kit';
 import { fitPress, M, MButton, mPress, MScreen } from '../mobile';
 import { A, DIM, themed } from '../theme';
+import { isTypingTarget, useScreenKeys } from '../useScreenKeys';
 
 const CELL = 68; // tasarım: 680 px ızgara
 const P_CELL = 58; // mobil (720 px tuval): 580 px ızgara
@@ -91,6 +93,8 @@ export function PlacementScreen({
 }: PlacementScreenProps) {
   const [state, dispatch] = useReducer(placementReducer, initialPlacement);
   const [hover, setHover] = useState<Coord | null>(null);
+  /** Az önce gemi konan kare: imleç başka kareye geçene dek orada önizleme çizilmez. */
+  const [held, setHeld] = useState<Coord | null>(null);
   const { width, height } = useWindowDimensions();
   const { portrait, k, phone } = stageLayout(width, height, deviceEnv(width, height));
   const insets = useSafeAreaInsets();
@@ -101,11 +105,13 @@ export function PlacementScreen({
   const { drag, ghost, rootRef, boardRef, boardPan, listPan, measure, shouldSuppressPress } =
     useBoardDrag({ state, dispatch, cellSize: cellPx, gridOffset: 0, touchLift: phone });
 
-  usePlacementKeys(state, dispatch);
+  usePlacementKeys(state, dispatch, hover);
   const { equipped } = useWallet();
   usePlaceSound(state.fleet);
 
-  // Önizleme: sürüklerken imlecin altı; değilse seçili gemi için üzerine gelinen boş hücre.
+  // Önizleme, bırakmanın/dokunmanın sonucunu birebir gösterir (sığdırma ve kaydırma dahil):
+  // sürüklerken imlecin altı; değilse seçili gemi için üzerine gelinen boş hücre. Yerleşen gemi
+  // sabittir; seçim yalnızca yerleşmemiş gemidir, dolayısıyla imleci izleyen gemi o değildir.
   let preview: DropPreview | null = null;
   if (drag?.cell) {
     preview = dropPreview(
@@ -113,8 +119,8 @@ export function PlacementScreen({
       drag.ship,
       originFromGrab(drag.cell, drag.offset, drag.orientation),
     );
-  } else if (!drag && hover && state.selected && !shipAt(state.fleet, hover)) {
-    preview = dropPreview(state, state.selected, hover);
+  } else if (!drag && hover && !held && !shipAt(state.fleet, hover)) {
+    preview = tapPreview(state, hover);
   }
 
   const ships: GridShip[] = state.fleet
@@ -133,25 +139,35 @@ export function PlacementScreen({
   const placed = FLEET.length - unplacedShips(state.fleet).length;
   const complete = isComplete(state.fleet);
 
+  // Tek davranış: boş kareye dokun → seçili gemi yerleşir (sıradaki seçilir); gemiye dokun →
+  // gemi yerinde döner. Taşımak sürüklemeyle. Uzun basma yok (yavaş dokunuş da yerleştirir).
   const onCellPress = (c: Coord) => {
     if (shouldSuppressPress()) return;
     const p = shipAt(state.fleet, c);
-    if (p) {
-      dispatch(
-        p.ship === state.selected
-          ? { type: 'rotate', ship: p.ship }
-          : { type: 'select', ship: p.ship },
-      );
-    } else if (state.selected) {
-      dispatch({ type: 'drop', ship: state.selected, origin: c });
-    }
+    const action: PlacementAction = p
+      ? { type: 'rotate', ship: p.ship }
+      : { type: 'place', cell: c };
+    // Yerleşince önizleme bırakılan yerde kalmasın: imleç başka kareye geçince yeniden çıkar.
+    if (!p && placementReducer(state, action).fleet !== state.fleet) setHeld(c);
+    dispatch(action);
   };
+  // Filo listesi: yerleşmemiş gemiyi seç, yerleşmişi tahtadan alıp seç. Listeden sürükleyip
+  // bırakınca tarayıcı karta da "tıklama" gönderebilir: sürüklemenin artığı yok sayılır.
+  const onFleetPress = (ship: ShipType) => {
+    if (shouldSuppressPress()) return;
+    dispatch({ type: 'select', ship });
+  };
+  // Sağ tık: gemideyse onu, değilse elde tutulan gemiyi döndür.
   const rotateAt = (c: Coord) => {
     const p = shipAt(state.fleet, c);
     dispatch({ type: 'rotate', ship: p?.ship });
   };
 
   const note = state.problem ? t(`arcade.placement.problems.${state.problem}`) : null;
+  /** İpucu (sorun yoksa): masaüstünde tıklama + R, dikey (dokunmatik) ekranda dokunma dili. */
+  const hint = complete
+    ? null
+    : t(portrait ? 'arcade.placement.mobile.hint' : 'arcade.placement.hint');
   const showFloating = drag?.source === 'list' && !drag.cell;
   const dragArt = drag ? (drag.ship as keyof typeof FLOAT_ART) : null;
 
@@ -166,8 +182,10 @@ export function PlacementScreen({
       look: lookFrom(equipped, true),
     },
     onCellPress,
-    onCellHover: setHover,
-    onCellLongPress: rotateAt,
+    onCellHover: (c: Coord | null) => {
+      setHover(c);
+      setHeld(null);
+    },
     onCellContextMenu: rotateAt,
     cellLabel: (c: Coord) => cellA11y(state, c),
     gesture: boardPan,
@@ -186,7 +204,7 @@ export function PlacementScreen({
           placed={isPlaced(state.fleet, ship)}
           dragging={drag?.ship === ship}
           selected={state.selected === ship}
-          onPress={() => dispatch({ type: 'select', ship })}
+          onPress={() => onFleetPress(ship)}
         />
       </View>
     </GestureDetector>
@@ -335,7 +353,7 @@ export function PlacementScreen({
                     placed={isPlaced(state.fleet, ship)}
                     dragging={drag?.ship === ship}
                     selected={state.selected === ship}
-                    onPress={() => dispatch({ type: 'select', ship })}
+                    onPress={() => onFleetPress(ship)}
                   />
                 </View>
               </GestureDetector>
@@ -392,6 +410,11 @@ export function PlacementScreen({
             )}
             <GridInFlow size={P_CELL * 10} style={{ alignSelf: 'center' }} {...gridProps} />
             <View style={styles.pFleet}>{fleetRows}</View>
+            {hint && !note ? (
+              <Txt size={28} lh={1.1} align="center" color={A.textSoft}>
+                {hint}
+              </Txt>
+            ) : null}
             <View style={{ flex: 1 }} />
             {controls}
             {readyButton}
@@ -445,11 +468,17 @@ export function PlacementScreen({
             ))}
           </View>
           <View style={{ gap: 8 }}>{fleetRows}</View>
-          {/* Yalnızca bir sorun varsa (çakışma, taşma) kısa uyarı. */}
+          {/* Sorun varsa (çakışma, temas) kısa uyarı; yoksa nasıl dizileceği. */}
           {note ? (
             <View style={styles.note}>
               <Txt size={32} color={A.red} accessibilityLiveRegion="polite">
                 {note}
+              </Txt>
+            </View>
+          ) : hint ? (
+            <View style={[styles.note, styles.hint]}>
+              <Txt size={32} color={A.textSoft}>
+                {hint}
               </Txt>
             </View>
           ) : null}
@@ -644,25 +673,27 @@ function usePlaceSound(fleet: Fleet) {
   }, [fleet]);
 }
 
-/** Web klavyesi: R döndür, Esc bırak, Delete/Backspace seçili gemiyi kaldır. */
-function usePlacementKeys(state: PlacementState, dispatch: (a: PlacementAction) => void) {
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
-    const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      if (e.key === 'r' || e.key === 'R') dispatch({ type: 'rotate' });
-      else if (e.key === 'Escape') dispatch({ type: 'select', ship: null });
-      else if (e.key === 'Delete' || e.key === 'Backspace') {
-        const ship = state.fleet.find((p) => p.ship === state.selected)?.ship;
-        if (!ship) return;
-        dispatch({ type: 'remove', ship });
-      } else return;
-      e.preventDefault();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [state, dispatch]);
+/**
+ * Web klavyesi (yalnızca ekran odaktayken): R elde tutulan gemiyi (yoksa imlecin altındaki
+ * gemiyi) döndürür, Esc seçimi bırakır, Delete/Backspace imlecin altındaki gemiyi filoya geri alır.
+ */
+function usePlacementKeys(
+  state: PlacementState,
+  dispatch: (a: PlacementAction) => void,
+  hover: Coord | null,
+) {
+  useScreenKeys((e: KeyboardEvent) => {
+    if (isTypingTarget(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+    const hovered = hover ? shipAt(state.fleet, hover)?.ship : undefined;
+    if (e.key === 'r' || e.key === 'R') {
+      dispatch({ type: 'rotate', ship: state.selected ? undefined : hovered });
+    } else if (e.key === 'Escape') dispatch({ type: 'select', ship: null });
+    else if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (!hovered) return;
+      dispatch({ type: 'remove', ship: hovered });
+    } else return;
+    e.preventDefault();
+  });
 }
 
 const styles = themed(() =>
@@ -716,6 +747,7 @@ const styles = themed(() =>
       paddingVertical: 12,
       paddingHorizontal: 20,
     },
+    hint: { borderLeftColor: A.cyan },
     controls: { flexDirection: 'row', gap: 12 },
     ready: {
       flexDirection: 'row',

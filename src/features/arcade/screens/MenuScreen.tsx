@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { AiLevel } from '@/game';
 import { isRtl, t, upperLocale } from '@/i18n';
@@ -25,6 +25,7 @@ import {
   mShadow,
 } from '../mobile';
 import { PIXEL_ART } from '../pixelArt';
+import { PixelAvatar } from '../PixelAvatar';
 import {
   Chip,
   Panel,
@@ -33,12 +34,13 @@ import {
   PxInput,
   Stage,
   Txt,
-  useBlink,
+  Blink,
   useLayout,
   hoverable,
   CoinIcon,
 } from '../kit';
 import { A, DIM, titleShadow, themed } from '../theme';
+import { isTypingTarget, useScreenKeys } from '../useScreenKeys';
 
 export type MenuChoice =
   | { mode: 'ai'; level: AiLevel }
@@ -88,7 +90,6 @@ export function MenuScreen({
   const [second, setSecond] = useState(() => randomNickname().toLocaleUpperCase(upperLocale()));
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | undefined>();
-  const blink = useBlink(500);
   const { portrait, phone } = useLayout();
   const rs = portrait ? 24 : 28;
 
@@ -259,6 +260,7 @@ export function MenuScreen({
             <Chip
               label={player.displayName.toLocaleUpperCase(upperLocale())}
               color={A.cyan}
+              icon={<PixelAvatar avatar={player.avatar} size={32} />}
               accessibilityLabel={t('arcade.menu.links.profile')}
               onPress={() => onLink('profile')}
             />
@@ -301,7 +303,7 @@ export function MenuScreen({
                 style={hoverable([styles.row, portrait && styles.rowP, on && styles.rowOn])}
               >
                 <Txt font="press" size={rs} color={A.yellow} style={styles.cursor} aria-hidden>
-                  {on && blink ? '▶' : ' '}
+                  {on ? <Blink ms={500}>{(b) => (b ? '▶' : ' ')}</Blink> : ' '}
                 </Txt>
                 <Txt font="press" size={24} color={on ? A.yellow : A.faded} style={styles.num}>
                   {String(i + 1)}
@@ -319,7 +321,8 @@ export function MenuScreen({
             );
           })}
         </View>
-        <View style={styles.links}>
+        {/* Dikey tuvalde dört düğme tek satıra sığmaz (REKORLAR taşıyordu): 2×2 dizilir. */}
+        <View style={[styles.links, portrait && styles.linksP]}>
           {(['profile', 'shop', 'scores', 'how'] as const).map((k) => (
             <PxButton
               key={k}
@@ -327,7 +330,7 @@ export function MenuScreen({
               variant="secondary"
               size={24}
               onPress={() => onLink(k)}
-              style={{ flex: 1 }}
+              style={portrait ? styles.linkP : { flex: 1 }}
             />
           ))}
         </View>
@@ -480,21 +483,16 @@ const ps = themed(() =>
 
 /** Web: ▲▼ mod seç, Enter başlat (bir alanda yazarken devre dışı). */
 function useMenuKeys(sel: Key, pick: (k: Key) => void, start: () => void) {
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
-    const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      const i = KEYS.indexOf(sel);
-      if (e.key === 'ArrowDown') pick(KEYS[(i + 1) % KEYS.length] ?? 'ai');
-      else if (e.key === 'ArrowUp') pick(KEYS[(i + KEYS.length - 1) % KEYS.length] ?? 'ai');
-      else if (e.key === 'Enter') start();
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [sel, pick, start]);
+  // Yalnızca menü odaktayken (oyun ekranında Enter yeni oyun başlatmasın).
+  useScreenKeys((e: KeyboardEvent) => {
+    if (isTypingTarget(e)) return;
+    const i = KEYS.indexOf(sel);
+    if (e.key === 'ArrowDown') pick(KEYS[(i + 1) % KEYS.length] ?? 'ai');
+    else if (e.key === 'ArrowUp') pick(KEYS[(i + KEYS.length - 1) % KEYS.length] ?? 'ai');
+    else if (e.key === 'Enter') start();
+    else return;
+    e.preventDefault();
+  });
 }
 
 const styles = themed(() =>
@@ -531,6 +529,8 @@ const styles = themed(() =>
     },
     rows: { gap: 6, flex: 1 },
     links: { flexDirection: 'row', gap: 12 },
+    linksP: { flexWrap: 'wrap' },
+    linkP: { flexGrow: 1, flexBasis: '45%' },
     row: {
       flexDirection: 'row',
       alignItems: 'center',

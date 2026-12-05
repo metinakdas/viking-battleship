@@ -1,6 +1,9 @@
 import type { AvatarId } from './types';
 
-/** Avatar kalkanındaki runlar (ui/RuneText'teki adlarla aynı). */
+/**
+ * Eski avatar şeması: kalkan üstünde run ("algiz:red"). Kayıtlı eski değerler hâlâ geçerli;
+ * çizimde her run bir denizci figürüne eşlenir (bkz. parseAvatar).
+ */
 export const AVATAR_RUNES = [
   'algiz',
   'tiwaz',
@@ -12,10 +15,30 @@ export const AVATAR_RUNES = [
   'dagaz',
 ] as const;
 
-/** Kalkan renkleri: tema anahtarları değil, avatar paleti (features/auth/Avatar eşler). */
+/**
+ * Piksel denizci avatarları ("captain:red"). Ad yalnızca küçük harf: veritabanındaki
+ * profiles_avatar_format kısıtı (^[a-z]+:[a-z]+$) ile uyumlu. Sıra seçicideki sıradır.
+ */
+export const AVATAR_FIGURES = [
+  'captain',
+  'admiral',
+  'pirate',
+  'sailor',
+  'lookout',
+  'cook',
+  'mermaid',
+  'kraken',
+  'parrot',
+  'skeleton',
+  'navigator',
+  'gunner',
+] as const;
+
+/** Avatar renkleri (figürün şapka/ceket rengi): tema anahtarları değil, avatar paleti. */
 export const AVATAR_COLORS = ['red', 'gold', 'blue', 'green', 'iron', 'cream'] as const;
 
 export type AvatarRune = (typeof AVATAR_RUNES)[number];
+export type AvatarFigure = (typeof AVATAR_FIGURES)[number];
 export type AvatarColor = (typeof AVATAR_COLORS)[number];
 
 type RandomFn = () => number;
@@ -25,16 +48,28 @@ function pick<T>(items: readonly T[], random: RandomFn): T {
 }
 
 export function randomAvatar(random: RandomFn = Math.random): AvatarId {
-  return `${pick(AVATAR_RUNES, random)}:${pick(AVATAR_COLORS, random)}`;
+  return `${pick(AVATAR_FIGURES, random)}:${pick(AVATAR_COLORS, random)}`;
 }
 
-export function parseAvatar(id: string): { rune: AvatarRune; color: AvatarColor } {
-  const [rune, color] = id.split(':');
+export function makeAvatar(figure: AvatarFigure, color: AvatarColor): AvatarId {
+  return `${figure}:${color}`;
+}
+
+/**
+ * Avatarı figür + renge ayırır. Eski run avatarları ("tiwaz:gold") aynı sıradaki figüre
+ * eşlenir; tanınmayan değer kaptan/kırmızı olur. Bozuk veri hiçbir zaman çizimi bozmaz.
+ */
+export function parseAvatar(id: string): { figure: AvatarFigure; color: AvatarColor } {
+  const [head = '', color = ''] = id.split(':');
+  const runeIndex = (AVATAR_RUNES as readonly string[]).indexOf(head);
+  const figure = (AVATAR_FIGURES as readonly string[]).includes(head)
+    ? (head as AvatarFigure)
+    : runeIndex >= 0
+      ? AVATAR_FIGURES[runeIndex]!
+      : 'captain';
   return {
-    rune: (AVATAR_RUNES as readonly string[]).includes(rune ?? '') ? (rune as AvatarRune) : 'algiz',
-    color: (AVATAR_COLORS as readonly string[]).includes(color ?? '')
-      ? (color as AvatarColor)
-      : 'red',
+    figure,
+    color: (AVATAR_COLORS as readonly string[]).includes(color) ? (color as AvatarColor) : 'red',
   };
 }
 

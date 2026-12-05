@@ -33,7 +33,9 @@
       "name_taken": "Dieser Kapitänsname ist vergeben.",
       "email_not_confirmed": "Deine E-Mail ist noch nicht bestätigt. Klicke auf den Link in deinem Postfach.",
       "confirm_email": "Wir haben dir einen Bestätigungslink geschickt. Melde dich danach an.",
-      "rate_limited": "Zu viele Versuche. Warte kurz und versuche es erneut."
+      "rate_limited": "Zu viele Versuche. Warte kurz und versuche es erneut.",
+      "oauth_failed": "Die Anmeldung über das soziale Konto ist fehlgeschlagen. Versuche es erneut.",
+      "provider_disabled": "Diese Anmeldemethode ist noch nicht aktiviert."
     }
   },
   "lobby": {
@@ -134,6 +136,46 @@
         "guestTitle": "GASTKAPITÄN",
         "registerTitle": "REGISTRIEREN",
         "guestText": "Wähle einen Namen und stich sofort in See. Dein Fortschritt bleibt auf diesem Gerät."
+      },
+      "quick": {
+        "title": "SCHNELLES SPIEL",
+        "play": "▶ SPIELEN",
+        "avatar": "DEIN AVATAR",
+        "prev": "VORHERIGER AVATAR",
+        "next": "NÄCHSTER AVATAR",
+        "random": "ZUFÄLLIGER AVATAR",
+        "color": "FARBE",
+        "language": "SPRACHE",
+        "orWith": "ODER ANMELDEN MIT",
+        "withProvider": "MIT {provider} ANMELDEN",
+        "haveAccount": "KONTO VORHANDEN? ANMELDEN",
+        "offline": "IM OFFLINE-MODUS NICHT VERFÜGBAR",
+        "signingIn": "ANMELDUNG…",
+        "callbackFailed": "ANMELDUNG FEHLGESCHLAGEN",
+        "backToLogin": "◂ ZUR ANMELDUNG",
+        "swipeHint": "WISCHEN ODER PFEILE TIPPEN",
+        "figures": {
+          "captain": "KAPITÄN",
+          "admiral": "ADMIRAL",
+          "pirate": "PIRAT",
+          "sailor": "MATROSE",
+          "lookout": "AUSGUCK",
+          "cook": "SMUTJE",
+          "mermaid": "MEERJUNGFRAU",
+          "kraken": "KRAKE",
+          "parrot": "PAPAGEI",
+          "skeleton": "SKELETT",
+          "navigator": "NAVIGATOR",
+          "gunner": "KANONIER"
+        },
+        "colors": {
+          "red": "ROT",
+          "gold": "GOLD",
+          "blue": "BLAU",
+          "green": "GRÜN",
+          "iron": "EISEN",
+          "cream": "CREME"
+        }
       }
     },
     "header": {
@@ -183,8 +225,9 @@
       "random": "ZUFALL",
       "clear": "LEEREN",
       "readyButton": "KLAR ZUM GEFECHT ▶",
+      "hint": "Feld klicken: setzen · Ziehen: verschieben · Schiff klicken oder R: drehen",
       "mobile": {
-        "hint": "Wähle ein Schiff und tippe auf ein Feld. Ziehen verschiebt, ↻ dreht.",
+        "hint": "Tippe auf ein Feld, um das gewählte Schiff zu setzen. Ziehen verschiebt, Antippen dreht.",
         "done": "Flotte komplett. Bereit, wenn du es bist!"
       }
     },

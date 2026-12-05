@@ -13,6 +13,7 @@ import {
   type AuthListener,
   type AuthService,
   type AvatarId,
+  type OAuthProvider,
   type Player,
   type RegisterInput,
 } from '@/services/auth';
@@ -97,6 +98,49 @@ export class SupabaseAuthService implements AuthService {
     });
     if (error) fail(error);
     return this.requirePlayer(data.session);
+  }
+
+  /**
+   * Sosyal giriş (yalnızca web). Sayfa Supabase üzerinden sağlayıcıya yönlenir; dönüşte istemci
+   * (detectSessionInUrl, implicit akış) adresteki oturumu alır, /auth/callback ekranı da
+   * returnPath'e geçer. Profil, handle_new_user tetikleyicisinde sağlayıcı bilgilerinden açılır.
+   * Native uygulamada kullanılmaz: yönlendirme için expo-web-browser oturumu gerekir (kurulu değil).
+   */
+  async signInWithProvider(provider: OAuthProvider, returnPath: string): Promise<void> {
+    const origin = typeof window !== 'undefined' ? window.location?.origin : undefined;
+    if (typeof origin !== 'string' || !origin.startsWith('http')) {
+      throw new AuthError('oauth_failed');
+    }
+    // Sağlayıcı panelde açılmamışsa Supabase ham bir JSON hata sayfası gösterir: önce sor.
+    if (!(await this.providerEnabled(provider))) throw new AuthError('provider_disabled');
+    const redirectTo = `${origin}/auth/callback?next=${encodeURIComponent(returnPath)}`;
+    const { error } = await this.client.auth.signInWithOAuth({ provider, options: { redirectTo } });
+    if (error)
+      throw new AuthError(
+        error.code === 'over_request_rate_limit' ? 'rate_limited' : 'oauth_failed',
+      );
+  }
+
+  private providers: Promise<Record<string, boolean> | null> | null = null;
+
+  /** Auth ayarlarındaki açık sağlayıcılar (bir kez sorulur). Sorulamazsa açık varsayılır. */
+  private async providerEnabled(provider: OAuthProvider): Promise<boolean> {
+    const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
+    const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    if (!url || !key) return true;
+    this.providers ??= fetch(`${url}/auth/v1/settings`, { headers: { apikey: key } })
+      .then(async (res) =>
+        res.ok
+          ? (((await res.json()) as { external?: Record<string, boolean> }).external ?? null)
+          : null,
+      )
+      .catch(() => null);
+    const external = await this.providers;
+    if (!external) {
+      this.providers = null;
+      return true;
+    }
+    return external[provider] !== false;
   }
 
   async upgradeGuestToAccount(input: RegisterInput): Promise<Player> {

@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useState, type ReactNode, type Ref } from 'react';
+import {
+  createContext,
+  memo,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import {
   Platform,
   Pressable,
@@ -14,7 +22,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 
 import { useReducedMotion } from '@/features/game/hooks';
 import { isRtl } from '@/i18n';
@@ -22,6 +30,7 @@ import { playSound } from '@/services/sound';
 
 import { NightSeaBackground } from './NightSeaBackground';
 import { PIXEL_ART } from './pixelArt';
+import { cachedPaths, gridToPaths, rectsToPaths, type PixelPath } from './pixelPaths';
 import { stageLayout, type DeviceEnv, type StageLayout } from './layout';
 import { A, doubleFrame, FONT, hudShadow, panelStyle, themed } from './theme';
 
@@ -364,16 +373,27 @@ export function Chip({
   color = A.text,
   onPress,
   accessibilityLabel,
+  icon,
 }: {
   label: string;
   color?: string;
   onPress?: () => void;
   accessibilityLabel?: string;
+  /** Yazının önünde küçük simge (ör. oyuncunun piksel avatarı). */
+  icon?: ReactNode;
 }) {
-  const body = (
+  const text = (
     <Txt size={32} lh={1} color={color} numberOfLines={1}>
       {label}
     </Txt>
+  );
+  const body = icon ? (
+    <View style={styles.chipRow}>
+      {icon}
+      {text}
+    </View>
+  ) : (
+    text
   );
   if (!onPress) return <View style={styles.chip}>{body}</View>;
   return (
@@ -431,16 +451,38 @@ export function Steps({ steps }: { steps: readonly { label: string; state: StepS
 
 /* ───────────── Giriş alanı ───────────── */
 
-/** Yanıp sönme (0,5 sn). Hareketi azalt açıkken hep görünür. */
-export function useBlink(ms = 500): boolean {
+/**
+ * Yanıp sönme (0,5 sn). Hareketi azalt açıkken hep görünür. enabled=false iken sayaç çalışmaz
+ * (bileşen boşuna yeniden render olmaz).
+ */
+export function useBlink(ms = 500, enabled = true): boolean {
   const reduced = useReducedMotion();
   const [on, setOn] = useState(true);
+  const still = reduced || !enabled;
   useEffect(() => {
-    if (reduced) return;
+    if (still) return;
     const id = setInterval(() => setOn((v) => !v), ms);
     return () => clearInterval(id);
-  }, [ms, reduced]);
-  return reduced || on;
+  }, [ms, still]);
+  return still || on;
+}
+
+/**
+ * Yanıp sönen parça: sayaç yalnızca bu küçük bileşeni yeniden çizer (useBlink'i ekranın
+ * kökünde kullanmak tüm ekranı saniyede iki kez render ediyordu; gizli yığındaki ekranlar dahil).
+ */
+export function Blink({ ms, children }: { ms?: number; children: (on: boolean) => ReactNode }) {
+  const on = useBlink(ms);
+  return children(on);
+}
+
+/** Giriş alanının yanıp sönen "_" imleci: yalnızca odaktayken sayar. */
+function InputCursor({ focused }: { focused: boolean }) {
+  return (
+    <Txt size={36} color={A.text}>
+      {focused ? <Blink>{(on) => (on ? '_' : ' ')}</Blink> : ' '}
+    </Txt>
+  );
 }
 
 export type PxInputProps = Omit<TextInputProps, 'style'> & {
@@ -468,7 +510,6 @@ export function PxInput({
   ...rest
 }: PxInputProps) {
   const [focused, setFocused] = useState(false);
-  const blink = useBlink();
   const shown = value ? (secureTextEntry ? '•'.repeat(value.length) : value) : (placeholder ?? '');
   return (
     <View style={[{ gap: 6 }, style]}>
@@ -492,9 +533,7 @@ export function PxInput({
             numberOfLines={1}
           >
             {shown}
-            <Txt size={36} color={A.text}>
-              {focused && blink ? '_' : ' '}
-            </Txt>
+            <InputCursor focused={focused} />
           </Txt>
           <TextInput
             ref={ref}
@@ -527,7 +566,13 @@ export function PxInput({
 
 /* ───────────── Piksel sanat ───────────── */
 
-export function PixelArtView({
+const artPaths = new Map<string, PixelPath[]>();
+
+/**
+ * memo: aynı resim üst ekran yeniden render olunca (sayaç, nişan, atış) yeniden kurulmaz.
+ * Kareler renk başına tek yolda (aynı görüntü, onlarca kat az SVG düğümü).
+ */
+export const PixelArtView = memo(function PixelArtView({
   art,
   width,
   height,
@@ -546,15 +591,15 @@ export function PixelArtView({
       {...({ shapeRendering: 'crispEdges' } as Record<string, string>)}
       aria-hidden
     >
-      {a.rects.map(([x, y, w, h, fill], i) => (
-        <Rect key={i} x={x} y={y} width={w} height={h} fill={fill} />
+      {cachedPaths(artPaths, art, () => rectsToPaths(a.w, a.h, a.rects)).map(({ fill, d }) => (
+        <Path key={fill} d={d} fill={fill} />
       ))}
     </Svg>
   );
-}
+});
 
 /** Ayarlar dişlisi (56×56) — tasarımdaki ikon yolu birebir. */
-export function GearIcon({ size = 28 }: { size?: number }) {
+export const GearIcon = memo(function GearIcon({ size = 28 }: { size?: number }) {
   return (
     <Svg
       viewBox="0 0 24 24"
@@ -569,7 +614,7 @@ export function GearIcon({ size = 28 }: { size?: number }) {
       <Path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z" />
     </Svg>
   );
-}
+});
 
 const COIN = [
   '..oooo..',
@@ -583,8 +628,11 @@ const COIN = [
 ];
 const COIN_COL: Record<string, string> = { o: '#7a4a00', y: '#ffc61a', h: '#fff3b0', s: '#e09a10' };
 
+/** Sikke renk başına tek yol (daha az SVG düğümü, aynı görüntü). */
+const COIN_PATHS = gridToPaths(8, 8, (x, y) => COIN_COL[COIN[y]?.[x] ?? '.']);
+
 /** Piksel altın sikke. */
-export function CoinIcon({ size = 28 }: { size?: number }) {
+export const CoinIcon = memo(function CoinIcon({ size = 28 }: { size?: number }) {
   return (
     <Svg
       width={size}
@@ -592,16 +640,12 @@ export function CoinIcon({ size = 28 }: { size?: number }) {
       viewBox="0 0 8 8"
       {...({ shapeRendering: 'crispEdges' } as Record<string, string>)}
     >
-      {COIN.flatMap((row, y) =>
-        [...row].map((ch, x) =>
-          ch === '.' ? null : (
-            <Rect key={x + '-' + y} x={x} y={y} width={1} height={1} fill={COIN_COL[ch]} />
-          ),
-        ),
-      )}
+      {COIN_PATHS.map(({ fill, d }) => (
+        <Path key={fill} d={d} fill={fill} />
+      ))}
     </Svg>
   );
-}
+});
 
 /**
  * Tıklanabilir kutular için ortak durum stili (web): üzerine gelince sarı kenar, hafif kalkış ve
@@ -685,6 +729,7 @@ const styles = themed(() =>
       paddingVertical: 10,
       paddingHorizontal: 18,
     },
+    chipRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     stepsRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
     stepBar: { width: 48, height: 8 },
     step: {

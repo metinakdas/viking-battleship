@@ -47,9 +47,14 @@ describe('doğrulama', () => {
 
   it('avatar üretimi ve ayrıştırma', () => {
     const a = randomAvatar(() => 0);
-    expect(a).toBe('algiz:red');
-    expect(parseAvatar('tiwaz:blue')).toEqual({ rune: 'tiwaz', color: 'blue' });
-    expect(parseAvatar('bozuk')).toEqual({ rune: 'algiz', color: 'red' });
+    expect(a).toBe('captain:red');
+    expect(randomAvatar(() => 0.999)).toBe('gunner:cream');
+    expect(parseAvatar('kraken:blue')).toEqual({ figure: 'kraken', color: 'blue' });
+    // Eski run avatarları aynı sıradaki figüre eşlenir (geriye uyum).
+    expect(parseAvatar('tiwaz:gold')).toEqual({ figure: 'admiral', color: 'gold' });
+    expect(parseAvatar('bozuk')).toEqual({ figure: 'captain', color: 'red' });
+    // Tüm avatarlar veritabanındaki biçim kısıtına uyar.
+    for (let i = 0; i < 100; i++) expect(randomAvatar()).toMatch(/^[a-z]+:[a-z]+$/);
   });
 });
 

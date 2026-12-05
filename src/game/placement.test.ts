@@ -156,6 +156,27 @@ describe('rastgele filo', () => {
     }
   });
 
+  it('hızlı yöntem, her adayı canPlaceShip ile deneyen yöntemle aynı filoyu verir', () => {
+    const reference = (seed: number): Fleet => {
+      const rng = createRng(seed);
+      for (let attempt = 0; attempt < 100; attempt++) {
+        let fleet: Fleet = [];
+        let failed = false;
+        for (const { ship } of FLEET) {
+          const options = allPlacementsFor(ship).filter((p) => canPlaceShip(fleet, p));
+          if (options.length === 0) {
+            failed = true;
+            break;
+          }
+          fleet = [...fleet, rng.pick(options)];
+        }
+        if (!failed) return fleet;
+      }
+      throw new Error('yerleşmedi');
+    };
+    for (let seed = 0; seed < 300; seed++) expect(randomFleet(seed)).toEqual(reference(seed));
+  });
+
   it('aynı tohum aynı filo; Rng nesnesi de kabul edilir', () => {
     expect(randomFleet('abc')).toEqual(randomFleet('abc'));
     expect(randomFleet(createRng(7))).toEqual(randomFleet(7));

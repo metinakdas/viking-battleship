@@ -40,14 +40,14 @@ describe('GameHost: bilgisayara karşı', () => {
     expect(me.getSnapshot().view.phase).toBe('battle');
   });
 
-  it('yapay zekâ "nişan alıyor" gecikmesiyle (0.6–1.2 sn) ateş eder', () => {
+  it('yapay zekâ "nişan alıyor" gecikmesiyle (0.4–0.6 sn) ateş eder', () => {
     const { me, clock } = aiHost(new FakeClock(), { extraShotOnHit: false });
     me.send({ type: 'placeFleet', fleet: randomFleet(1) });
     me.send({ type: 'fire', at: { row: 0, col: 0 } });
     expect(me.getSnapshot().view.turn).toBe(1);
-    clock.advance(599);
+    clock.advance(399);
     expect(me.getSnapshot().view.me.incoming).toHaveLength(0);
-    clock.advance(601);
+    clock.advance(201);
     expect(me.getSnapshot().view.me.incoming).toHaveLength(1);
     expect(me.getSnapshot().view.turn).toBe(0);
   });

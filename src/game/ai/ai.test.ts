@@ -164,13 +164,13 @@ describe('yapay zekâ: hedefleme davranışı', () => {
 });
 
 describe('yapay zekâ: yardımcılar', () => {
-  it('filo geçerli, gecikme 600–1200 ms', () => {
+  it('filo geçerli, gecikme 400–600 ms', () => {
     const rng = createRng(5);
     for (let i = 0; i < 100; i++) {
       expect(isValidFleet(aiFleet(rng))).toBe(true);
       const d = aiThinkDelayMs(rng);
-      expect(d).toBeGreaterThanOrEqual(600);
-      expect(d).toBeLessThanOrEqual(1200);
+      expect(d).toBeGreaterThanOrEqual(400);
+      expect(d).toBeLessThanOrEqual(600);
     }
   });
 

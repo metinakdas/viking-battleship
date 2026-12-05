@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { GestureDetector, type GestureType } from 'react-native-gesture-handler';
@@ -69,43 +69,78 @@ export function GridBoard({
         <PixelGrid {...config} size={size} />
       </View>
       {labels ? (
-        <>
-          <View style={[styles.abs, styles.row, { left, top: labels.lettersTop, width: size }]}>
-            {COLUMN_LABELS.map((l, i) => (
-              <Txt
-                key={l}
-                font="press"
-                size={24}
-                align="center"
-                color={highlight?.col === i ? A.yellow : A.muted}
-                style={{ width: cell }}
-                aria-hidden
-              >
-                {l}
-              </Txt>
-            ))}
-          </View>
-          <View style={[styles.abs, { left: labels.numbersLeft, top, width: 52 }]}>
-            {Array.from({ length: BOARD_SIZE }, (_, i) => (
-              <Txt
-                key={i}
-                font="press"
-                size={24}
-                align="right"
-                color={highlight?.row === i ? A.yellow : A.muted}
-                style={{ height: cell, lineHeight: cell }}
-                aria-hidden
-              >
-                {i + 1}
-              </Txt>
-            ))}
-          </View>
-        </>
+        <BoardLabels
+          left={left}
+          top={top}
+          size={size}
+          lettersTop={labels.lettersTop}
+          numbersLeft={labels.numbersLeft}
+          col={highlight?.col ?? -1}
+          row={highlight?.row ?? -1}
+        />
       ) : null}
       {gesture ? <GestureDetector gesture={gesture}>{overlay}</GestureDetector> : overlay}
     </>
   );
 }
+
+/**
+ * Harf ve rakam etiketleri (tasarım tuvali). memo: yalnızca nişanın satırı/sütunu değişince
+ * yeniden çizilir; atışta, sayaçta ya da yerleştirmede değişmez.
+ */
+const BoardLabels = memo(function BoardLabels({
+  left,
+  top,
+  size,
+  lettersTop,
+  numbersLeft,
+  col,
+  row,
+}: {
+  left: number;
+  top: number;
+  size: number;
+  lettersTop: number;
+  numbersLeft: number;
+  col: number;
+  row: number;
+}) {
+  const cell = size / BOARD_SIZE;
+  return (
+    <>
+      <View style={[styles.abs, styles.row, { left, top: lettersTop, width: size }]}>
+        {COLUMN_LABELS.map((l, i) => (
+          <Txt
+            key={l}
+            font="press"
+            size={24}
+            align="center"
+            color={col === i ? A.yellow : A.muted}
+            style={{ width: cell }}
+            aria-hidden
+          >
+            {l}
+          </Txt>
+        ))}
+      </View>
+      <View style={[styles.abs, { left: numbersLeft, top, width: 52 }]}>
+        {Array.from({ length: BOARD_SIZE }, (_, i) => (
+          <Txt
+            key={i}
+            font="press"
+            size={24}
+            align="right"
+            color={row === i ? A.yellow : A.muted}
+            style={{ height: cell, lineHeight: cell }}
+            aria-hidden
+          >
+            {i + 1}
+          </Txt>
+        ))}
+      </View>
+    </>
+  );
+});
 
 type OverlayProps = Pick<
   GridBoardProps,
@@ -136,6 +171,16 @@ function GridOverlay({
 }: OverlayProps) {
   const interactive = Boolean(onCellPress || onCellHover || onCellLongPress);
   const overlayRef = useRef<View | null>(null);
+  // En güncel geri çağrılar ref'te; hücrelere sabit işlevler gider. Böylece memo'lu 100 hücre
+  // her render'da (atış, nişan, sayaç) yeniden çizilmez: yalnızca etiketi/durumu değişen hücre.
+  // Yerleşim efekti commit içinde çalışır: hiçbir dokunuş eski geri çağrıyı görmez.
+  const handlers = useRef({ onCellPress, onCellHover, onCellLongPress });
+  useLayoutEffect(() => {
+    handlers.current = { onCellPress, onCellHover, onCellLongPress };
+  });
+  const press = useCallback((c: Coord) => handlers.current.onCellPress?.(c), []);
+  const hover = useCallback((c: Coord | null) => handlers.current.onCellHover?.(c), []);
+  const longPress = useCallback((c: Coord) => handlers.current.onCellLongPress?.(c), []);
 
   // Web: sağ tık → hücre (sayfa menüsü açılmaz).
   useEffect(() => {
@@ -167,24 +212,19 @@ function GridOverlay({
       {interactive
         ? Array.from({ length: BOARD_SIZE }, (_, row) => (
             <View key={row} style={styles.row}>
-              {Array.from({ length: BOARD_SIZE }, (_, col) => {
-                const c = { row, col };
-                return (
-                  <Pressable
-                    key={col}
-                    style={{ width: cell, height: cell }}
-                    disabled={disabled}
-                    accessibilityRole="button"
-                    aria-disabled={Boolean(disabled)}
-                    accessibilityLabel={cellLabel?.(c) ?? `${COLUMN_LABELS[col]}${row + 1}`}
-                    onPress={() => onCellPress?.(c)}
-                    onLongPress={onCellLongPress ? () => onCellLongPress(c) : undefined}
-                    delayLongPress={450}
-                    onHoverIn={() => onCellHover?.(c)}
-                    onHoverOut={() => onCellHover?.(null)}
-                  />
-                );
-              })}
+              {Array.from({ length: BOARD_SIZE }, (_, col) => (
+                <GridCellButton
+                  key={col}
+                  row={row}
+                  col={col}
+                  size={cell}
+                  disabled={Boolean(disabled)}
+                  label={cellLabel?.({ row, col }) ?? `${COLUMN_LABELS[col]}${row + 1}`}
+                  onPress={press}
+                  onHover={hover}
+                  onLongPress={onCellLongPress ? longPress : undefined}
+                />
+              ))}
             </View>
           ))
         : null}
@@ -192,6 +232,42 @@ function GridOverlay({
     </View>
   );
 }
+
+/** Tek hücre düğmesi. memo: yalnızca kendi etiketi, boyutu ya da etkinliği değişince çizilir. */
+const GridCellButton = memo(function GridCellButton({
+  row,
+  col,
+  size,
+  disabled,
+  label,
+  onPress,
+  onHover,
+  onLongPress,
+}: {
+  row: number;
+  col: number;
+  size: number;
+  disabled: boolean;
+  label: string;
+  onPress: (c: Coord) => void;
+  onHover: (c: Coord | null) => void;
+  onLongPress?: (c: Coord) => void;
+}) {
+  return (
+    <Pressable
+      style={{ width: size, height: size }}
+      disabled={disabled}
+      accessibilityRole="button"
+      aria-disabled={disabled}
+      accessibilityLabel={label}
+      onPress={() => onPress({ row, col })}
+      onLongPress={onLongPress ? () => onLongPress({ row, col }) : undefined}
+      delayLongPress={450}
+      onHoverIn={() => onHover({ row, col })}
+      onHoverOut={() => onHover(null)}
+    />
+  );
+});
 
 /**
  * Akış (flex) yerleşiminde ızgara: harf/rakam payıyla birlikte boyutlu bir kutu. Dikey (mobil)
@@ -270,42 +346,9 @@ export function PhoneGrid({
   );
   return (
     <View style={[styles.pRoot, nativeLtr, style]} {...webLtr}>
-      {labels ? (
-        <View style={[styles.row, { marginLeft: P_LABEL_W + 6, height: P_LABEL_H }]}>
-          {COLUMN_LABELS.map((l, i) => (
-            <Txt
-              key={l}
-              font="press"
-              size={8}
-              lh={1}
-              align="center"
-              color={highlight?.col === i ? A.yellow : A.muted}
-              style={{ width: cell }}
-              aria-hidden
-            >
-              {l}
-            </Txt>
-          ))}
-        </View>
-      ) : null}
+      {labels ? <PhoneLetters cell={cell} col={highlight?.col ?? -1} /> : null}
       <View style={styles.row}>
-        {labels ? (
-          <View style={{ width: P_LABEL_W, paddingTop: 6 }}>
-            {Array.from({ length: BOARD_SIZE }, (_, i) => (
-              <Txt
-                key={i}
-                font="press"
-                size={8}
-                align="right"
-                color={highlight?.row === i ? A.yellow : A.muted}
-                style={{ height: cell, lineHeight: cell, paddingRight: 4 }}
-                aria-hidden
-              >
-                {i + 1}
-              </Txt>
-            ))}
-          </View>
-        ) : null}
+        {labels ? <PhoneNumbers cell={cell} row={highlight?.row ?? -1} /> : null}
         <View style={[styles.pFrame, { borderColor: frameColor }]}>
           <View style={{ width: size, height: size }}>
             <View style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -318,6 +361,49 @@ export function PhoneGrid({
     </View>
   );
 }
+
+/** Telefon harf satırı (A–J). memo: yalnızca nişan sütunu değişince çizilir. */
+const PhoneLetters = memo(function PhoneLetters({ cell, col }: { cell: number; col: number }) {
+  return (
+    <View style={[styles.row, { marginLeft: P_LABEL_W + 6, height: P_LABEL_H }]}>
+      {COLUMN_LABELS.map((l, i) => (
+        <Txt
+          key={l}
+          font="press"
+          size={8}
+          lh={1}
+          align="center"
+          color={col === i ? A.yellow : A.muted}
+          style={{ width: cell }}
+          aria-hidden
+        >
+          {l}
+        </Txt>
+      ))}
+    </View>
+  );
+});
+
+/** Telefon rakam sütunu (1–10). memo: yalnızca nişan satırı değişince çizilir. */
+const PhoneNumbers = memo(function PhoneNumbers({ cell, row }: { cell: number; row: number }) {
+  return (
+    <View style={{ width: P_LABEL_W, paddingTop: 6 }}>
+      {Array.from({ length: BOARD_SIZE }, (_, i) => (
+        <Txt
+          key={i}
+          font="press"
+          size={8}
+          align="right"
+          color={row === i ? A.yellow : A.muted}
+          style={{ height: cell, lineHeight: cell, paddingRight: 4 }}
+          aria-hidden
+        >
+          {i + 1}
+        </Txt>
+      ))}
+    </View>
+  );
+});
 
 /** Izgara her dilde soldan sağa (web: dir özniteliği, native: Yoga direction). */
 const webLtr: object = Platform.OS === 'web' ? { dir: 'ltr' } : {};

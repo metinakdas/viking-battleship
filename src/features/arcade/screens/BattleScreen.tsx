@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { damageReport } from '@/features/battle/log';
+import { SHOT_IMPACT_DELAY_MS, shotSoundCues } from '@/features/battle/shotSounds';
 import { formatSeconds, useCountdown } from '@/features/game/hooks';
 import {
   BOARD_SIZE,
@@ -18,7 +19,7 @@ import {
 import { t, upperLocale } from '@/i18n';
 import { lookFrom } from '@/features/shop/catalog';
 import { vibrate } from '@/services/haptics';
-import { playSound } from '@/services/sound';
+import { playSound, preloadSounds, type SoundName } from '@/services/sound';
 import { useWallet } from '@/store/walletStore';
 import type { GameSnapshot } from '@/services/transport/types';
 
@@ -29,6 +30,10 @@ import { Chip, Panel, PixelArtView, Stage, Txt, useLayout } from '../kit';
 import { fitPress, M, MButton, MIconButton, MPanel, MScreen, Sheet } from '../mobile';
 import { PixelIcon } from '../pixelIcons';
 import { A, DIM, themed } from '../theme';
+import { isTypingTarget, useScreenKeys } from '../useScreenKeys';
+
+/** Savaşta çalan efektler: ekran açılınca önceden yüklenir (ilk atışta gecikme olmasın). */
+const SHOT_SOUNDS: readonly SoundName[] = ['cannon', 'splash', 'hit', 'sink'];
 
 const ENEMY = { left: 712, top: 300, size: 640 };
 /** Mobil (720 px tuval): düşman 600, kendi filon 300 px. */
@@ -128,21 +133,32 @@ export function BattleScreen({
   const { view, turnEndsAt } = snapshot;
   const [cursor, setCursor] = useState<Coord | null>(null);
   const [confirm, setConfirm] = useState(false);
-  const left = useCountdown(turnEndsAt);
   const mine = view.isMyTurn;
 
   const fired = useMemo(
     () => new Set(view.opponent.incoming.map((s) => cellIndex(s.at))),
     [view.opponent.incoming],
   );
+  // Gönderilen ama sonucu henüz gelmemiş atış (çevrimiçide sunucu onayı ~0,1–0,5 sn). Nişan o
+  // karede kilitli kalır, ikinci atış gönderilmez; sonuç uydurulmaz. Sonuç gelince (atış sayısı
+  // artınca) ya da sıra değişince kendiliğinden düşer; sunucu reddederse 4 sn sonra serbest kalır.
+  const [pending, setPending] = useState<{ at: Coord; n: number } | null>(null);
+  const shots = view.opponent.incoming.length;
+  const waiting = pending !== null && pending.n === shots && mine;
+  useEffect(() => {
+    if (!pending) return;
+    const id = setTimeout(() => setPending(null), 4000);
+    return () => clearTimeout(id);
+  }, [pending]);
   const fire = (c: Coord) => {
-    if (!mine || fired.has(cellIndex(c))) return;
+    if (!mine || waiting || fired.has(cellIndex(c))) return;
+    setPending({ at: c, n: shots });
     onFire(c);
   };
   useBattleKeys({ cursor, setCursor, fire, enabled: mine });
   useShotSounds(view.opponent.incoming, view.me.incoming);
 
-  const aim: Coord | null = mine ? cursor : null;
+  const aim: Coord | null = !mine ? null : waiting ? pending.at : cursor;
   const aimCell: GridCell | null = aim ? [aim.col, aim.row] : null;
 
   const enemyShips: GridShip[] = (view.opponent.revealedFleet ?? view.opponent.sunk).map((p) =>
@@ -202,15 +218,19 @@ export function BattleScreen({
       <Txt font="press" size={24} color={mine ? A.ink : A.textSoft} style={styles.noShrink}>
         {mine ? t('arcade.battle.yourTurn') : t('arcade.battle.theirTurn')}
       </Txt>
-      {left !== null ? (
-        <View style={[styles.timer, !mine && styles.timerIdle]}>
-          <Txt font="press" size={28} color={mine ? A.ink : A.textSoft}>
-            {formatSeconds(left)}
-          </Txt>
-        </View>
-      ) : (
-        <View />
-      )}
+      <TurnClock endsAt={turnEndsAt}>
+        {(left) =>
+          left !== null ? (
+            <View style={[styles.timer, !mine && styles.timerIdle]}>
+              <Txt font="press" size={28} color={mine ? A.ink : A.textSoft}>
+                {formatSeconds(left)}
+              </Txt>
+            </View>
+          ) : (
+            <View />
+          )
+        }
+      </TurnClock>
     </View>
   );
   // Kozmetik: harita/gülle/alev iki ızgarada; gemi boyası yalnız kendi filonda.
@@ -335,7 +355,7 @@ export function BattleScreen({
             ? t('arcade.battle.fireTag', { cell: coordLabel(target) })
             : t('arcade.battle.mobile.pickTarget')
         }
-        disabled={!target}
+        disabled={!target || waiting}
         onPress={() => target && shoot(target)}
       />
     );
@@ -374,13 +394,17 @@ export function BattleScreen({
             >
               {mine ? t('arcade.battle.yourTurn') : t('arcade.battle.theirTurn')}
             </Txt>
-            {left !== null ? (
-              <View style={[bs.timer, !mine && styles.timerIdle]}>
-                <Txt font="press" size={M.press.label} color={mine ? A.ink : A.textSoft}>
-                  {formatSeconds(left)}
-                </Txt>
-              </View>
-            ) : null}
+            <TurnClock endsAt={turnEndsAt}>
+              {(left) =>
+                left !== null ? (
+                  <View style={[bs.timer, !mine && styles.timerIdle]}>
+                    <Txt font="press" size={M.press.label} color={mine ? A.ink : A.textSoft}>
+                      {formatSeconds(left)}
+                    </Txt>
+                  </View>
+                ) : null
+              }
+            </TurnClock>
           </View>
           {notice}
           <View style={bs.tabs} role="tablist" aria-label={t('arcade.battle.mobile.boards')}>
@@ -651,6 +675,21 @@ export function BattleScreen({
   );
 }
 
+/**
+ * Tur saati: saniyede dört kez yenilenen sayaç yalnızca bu küçük parçayı yeniden çizer
+ * (eskiden tüm savaş ekranı, iki tahta ve 100 hücre düğmesiyle birlikte render oluyordu).
+ */
+function TurnClock({
+  endsAt,
+  children,
+}: {
+  endsAt: number | null;
+  children: (left: number | null) => ReactNode;
+}) {
+  const left = useCountdown(endsAt);
+  return children(left);
+}
+
 function gridShip(p: Placement, sunk: boolean): GridShip {
   return [
     p.origin.col,
@@ -730,22 +769,29 @@ function MiniStat({ value, label, color }: { value: string; label: string; color
 }
 
 /**
- * Atış sesleri: her yeni atışta (iki taraf, süre dolunca otomatik atış dahil) top sesi; gülle
- * düşünce (~0.38 sn, ızgara efektiyle aynı an) ıska → sıçrama, isabet → patlama, batış → batma.
- * İlk çizimdeki mevcut atışlar çalınmaz.
+ * Atış sesleri (süre dolunca otomatik atış dahil), karar: features/battle/shotSounds.
+ * Kendi atışım: top + gülle düşünce (~0.38 sn, ızgara efektiyle aynı an) sıçrama/patlama/batma.
+ * Rakibin atışı: ıska sessiz, isabet/batışta yalnızca patlama. İlk çizimdeki mevcut atışlar
+ * çalınmaz. Çalma beklenmez (playSound anında döner); efektler ekran açılınca önceden yüklenir.
  */
 function useShotSounds(mineShots: readonly ShotRecord[], theirShots: readonly ShotRecord[]) {
   const seen = useRef<[number, number] | null>(null);
   useEffect(() => {
+    preloadSounds(SHOT_SOUNDS);
+  }, []);
+  useEffect(() => {
     const prev = seen.current;
     seen.current = [mineShots.length, theirShots.length];
     if (!prev) return;
-    const fresh = [...mineShots.slice(prev[0]), ...theirShots.slice(prev[1])];
-    fresh.forEach((s) => {
-      playSound('cannon');
-      playSound(s.result === 'miss' ? 'splash' : s.result === 'sunk' ? 'sink' : 'hit', 380);
+    const fresh = [
+      ...mineShots.slice(prev[0]).map((s) => ['me', s] as const),
+      ...theirShots.slice(prev[1]).map((s) => ['them', s] as const),
+    ];
+    fresh.forEach(([actor, s]) => {
+      shotSoundCues(actor, s.result).forEach((c) => playSound(c.name, c.delayMs));
       // Telefonda isabet/batışta kısa titreşim (gülle düştüğü an).
-      if (s.result !== 'miss') setTimeout(() => vibrate(s.result === 'sunk' ? 'sink' : 'hit'), 380);
+      if (s.result !== 'miss')
+        setTimeout(() => vibrate(s.result === 'sunk' ? 'sink' : 'hit'), SHOT_IMPACT_DELAY_MS);
     });
   }, [mineShots, theirShots]);
 }
@@ -762,32 +808,27 @@ function useBattleKeys({
   fire: (c: Coord) => void;
   enabled: boolean;
 }) {
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined' || !enabled) return;
-    const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      const moves: Record<string, [number, number]> = {
-        ArrowUp: [-1, 0],
-        ArrowDown: [1, 0],
-        ArrowLeft: [0, -1],
-        ArrowRight: [0, 1],
-      };
-      const m = moves[e.key];
-      const clamp = (v: number) => Math.max(0, Math.min(BOARD_SIZE - 1, v));
-      if (m)
-        setCursor(
-          cursor
-            ? { row: clamp(cursor.row + m[0]), col: clamp(cursor.col + m[1]) }
-            : { row: 4, col: 4 },
-        );
-      else if ((e.key === 'Enter' || e.key === ' ') && cursor) fire(cursor);
-      else return;
-      e.preventDefault();
+  // Yalnızca bu oyun ekranı odaktayken (yığında kalan eski bir oyun tuşları yakalamasın).
+  useScreenKeys((e: KeyboardEvent) => {
+    if (isTypingTarget(e)) return;
+    const moves: Record<string, [number, number]> = {
+      ArrowUp: [-1, 0],
+      ArrowDown: [1, 0],
+      ArrowLeft: [0, -1],
+      ArrowRight: [0, 1],
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [cursor, setCursor, fire, enabled]);
+    const m = moves[e.key];
+    const clamp = (v: number) => Math.max(0, Math.min(BOARD_SIZE - 1, v));
+    if (m)
+      setCursor(
+        cursor
+          ? { row: clamp(cursor.row + m[0]), col: clamp(cursor.col + m[1]) }
+          : { row: 4, col: 4 },
+      );
+    else if ((e.key === 'Enter' || e.key === ' ') && cursor) fire(cursor);
+    else return;
+    e.preventDefault();
+  }, enabled);
 }
 
 const styles = themed(() =>

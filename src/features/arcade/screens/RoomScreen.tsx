@@ -290,7 +290,7 @@ export function RoomScreen({ room, me, onLeave }: { room: Room; me: Player; onLe
           </View>
           <View style={styles.linkRow}>
             <LinkIcon />
-            <Txt size={30} color={A.textSoft} numberOfLines={1} selectable style={{ flex: 1 }}>
+            <Txt size={30} color={A.textSoft} numberOfLines={1} selectable style={styles.url}>
               {room.url.replace(/^https?:\/\//, '')}
             </Txt>
             <IconAction
@@ -605,7 +605,7 @@ function Slot({
   canKick: boolean;
   onKick: () => void;
 }) {
-  const blink = useBlink(600);
+  const blink = useBlink(600, !entry);
   if (!entry) {
     return (
       <View style={[styles.slot, styles.slotEmpty]}>
@@ -676,6 +676,7 @@ const styles = themed(() =>
     },
     iconDone: { borderColor: '#1f9d55' },
     copyBtn: { paddingHorizontal: 16, minWidth: 220 },
+    url: { flex: 1, writingDirection: 'ltr' },
     linkRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -855,7 +856,7 @@ function SlotPhone({
   canKick: boolean;
   onKick: () => void;
 }) {
-  const blink = useBlink(600);
+  const blink = useBlink(600, !entry);
   const [w, setW] = useState(0);
   if (!entry) {
     const label = t('arcade.room.waiting');
@@ -1078,7 +1079,8 @@ const ps = themed(() =>
       borderTopWidth: 2,
       borderColor: A.lineDim,
     },
-    link: { flex: 1, minWidth: 0 },
+    // Adres her dilde soldan sağa okunur (Arapçada 'room/ABC123/alan' diye ters çıkıyordu).
+    link: { flex: 1, minWidth: 0, writingDirection: 'ltr' },
     iconAct: {
       alignItems: 'center',
       justifyContent: 'center',

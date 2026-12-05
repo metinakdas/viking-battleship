@@ -58,24 +58,50 @@ function ensureMode() {
   );
 }
 
+function poolOf(name: SoundName) {
+  let p = pools.get(name);
+  if (!p) {
+    p = { players: [], next: 0 };
+    pools.set(name, p);
+  }
+  return p;
+}
+
+/** Web: oynatıcının altındaki <audio> öğesi (expo-audio web oynatıcısı "media" alanında tutar). */
+function mediaOf(player: AudioPlayer): HTMLMediaElement | null {
+  if (Platform.OS !== 'web') return null;
+  const media = (player as unknown as { media?: unknown }).media;
+  return typeof HTMLMediaElement !== 'undefined' && media instanceof HTMLMediaElement
+    ? media
+    : null;
+}
+
+/** Boşta mı: çalmıyor ya da sonuna gelmiş (web oynatıcısı bitişte "playing"i düşürmez). */
+function isIdle(player: AudioPlayer): boolean {
+  const media = mediaOf(player);
+  if (media) return media.paused || media.ended;
+  return !player.playing || (player.duration > 0 && player.currentTime >= player.duration);
+}
+
+/** Yeni efekt oynatıcısı; web'de tarayıcı dosyanın tamamını hemen arabelleğe alsın. */
+function newPlayer(name: SoundName): AudioPlayer {
+  const player = createAudioPlayer(SFX[name]);
+  const media = mediaOf(player);
+  if (media) media.preload = 'auto';
+  return player;
+}
+
 /**
  * Efektin oynatıcısı. Havuz tembel dolar: boşta oynatıcı varsa o kullanılır, yenisi yalnızca
  * hepsi çalarken (üst üste binen sesler) kurulur. Web'de her oynatıcı dosyayı ayrıca indirdiği
  * için tek tık sesi artık iki kez indirilmez.
  */
 function playerFor(name: SoundName): AudioPlayer {
-  let p = pools.get(name);
-  if (!p) {
-    p = { players: [], next: 0 };
-    pools.set(name, p);
-  }
-  // Sonuna gelmiş oynatıcı da boşta sayılır (bazı tarayıcılar bitişte "playing"i düşürmez).
-  const idle = p.players.find(
-    (pl) => !pl.playing || (pl.duration > 0 && pl.currentTime >= pl.duration),
-  );
+  const p = poolOf(name);
+  const idle = p.players.find(isIdle);
   if (idle) return idle;
   if (p.players.length < (POOL[name] ?? 1)) {
-    const player = createAudioPlayer(SFX[name]);
+    const player = newPlayer(name);
     p.players.push(player);
     return player;
   }
@@ -94,14 +120,45 @@ export function playSound(name: SoundName, delayMs = 0): void {
       ensureMode();
       const player = playerFor(name);
       player.volume = Math.min(1, vol * (GAIN[name] ?? 1));
-      void player.seekTo(0);
-      player.play();
+      const media = mediaOf(player);
+      if (media) {
+        // Web: play() bir Promise döner; tarayıcı engellerse yakalanmamış hata olmasın diye
+        // doğrudan öğeyi çalıp reddi sessizce yutuyoruz (expo-audio'nun play()'i yakalamaz).
+        media.currentTime = 0;
+        void media.play().catch(() => {});
+      } else {
+        void player.seekTo(0).catch(() => {});
+        player.play();
+      }
     } catch {
       // Ses çalınamazsa oyun devam eder.
     }
   };
   if (delayMs > 0) setTimeout(go, delayMs);
   else go();
+}
+
+const warmed = new Set<SoundName>();
+
+/**
+ * Efektleri önceden yükle: her biri için bir oynatıcı hazır olsun, ilk çalışta indirme/kurulum
+ * beklemesi olmasın (web'de dosya hemen arabelleğe alınır, sonraki oynatıcılar tarayıcı
+ * önbelleğinden gelir). Tekrar çağrılabilir; her efekt ayrı bir zamanlayıcıda kurulur, hiçbir
+ * şeyi bekletmez. Varsayılan: tüm efektler.
+ */
+export function preloadSounds(names: readonly SoundName[] = Object.keys(SFX) as SoundName[]): void {
+  names.forEach((name) => {
+    if (warmed.has(name)) return;
+    warmed.add(name);
+    setTimeout(() => {
+      try {
+        const p = poolOf(name);
+        if (p.players.length === 0) p.players.push(newPlayer(name));
+      } catch {
+        // Yüklenemezse ilk çalışta yine denenir.
+      }
+    }, 0);
+  });
 }
 
 /* ───────────── Müzik ───────────── */
@@ -154,6 +211,8 @@ if (Platform.OS === 'web' && typeof window !== 'undefined') {
     if (unlocked) return;
     unlocked = true;
     applyMusic();
+    // İlk dokunuştan sonra (sayfa açılışını yavaşlatmadan) tüm efektleri belleğe al.
+    setTimeout(() => preloadSounds(), 0);
   };
   window.addEventListener('pointerdown', unlock, { capture: true });
   window.addEventListener('keydown', unlock, { capture: true });

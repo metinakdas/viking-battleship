@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
 
 import { GridBoard } from '../GridBoard';
 import { SettingsButton } from '../chrome';
-import { Hud, Panel, Stage, Txt, useBlink, useLayout } from '../kit';
+import { Hud, Panel, Stage, Txt, Blink, useLayout } from '../kit';
 import { M, MButton, MGearButton, MLangButton, MScreen } from '../mobile';
 import { A, DIM, hudShadow, titleShadow, themed } from '../theme';
+import { isTypingTarget, useScreenKeys } from '../useScreenKeys';
 import { PhoneGrid } from './InfoScreens';
 
 /** Kapaktaki demo ızgara: tasarım dosyasındaki veri birebir. */
@@ -45,23 +46,18 @@ export function CoverScreen({
   hiScore: string;
   onStart: () => void;
 }) {
-  const blink = useBlink(500);
   const { portrait, phone } = useLayout();
   // Telefon: demo ızgaranın sığacağı kutu (logo ve yazılardan kalan alan).
   const [box, setBox] = useState({ w: 0, h: 0 });
 
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      // Telefon: Esc/Tab pencereyi kapatmak ve odak gezmek içindir, oyunu başlatmaz.
-      if (phone && (e.key === 'Escape' || e.key === 'Tab')) return;
-      e.preventDefault();
-      onStart();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onStart, phone]);
+  // Yalnızca kapak odaktayken: kapak yığında gizli kalır, sonraki ekranlarda tuşları yakalamasın.
+  useScreenKeys((e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e)) return;
+    // Telefon: Esc/Tab pencereyi kapatmak ve odak gezmek içindir, oyunu başlatmaz.
+    if (phone && (e.key === 'Escape' || e.key === 'Tab')) return;
+    e.preventDefault();
+    onStart();
+  });
 
   if (phone) {
     // Izgara kutuya sığar, 10'un katı (keskin hücreler); çok kısa ekranda çizilmez.
@@ -171,16 +167,20 @@ export function CoverScreen({
           <GridBoard left={1176} top={216} size={640} config={DEMO} frameColor={A.text} />
         )}
 
-        <Txt
-          font="press"
-          size={24}
-          align="center"
-          color={A.yellow}
-          shadow={hudShadow.textShadow}
-          style={[portrait ? styles.startP : styles.start, { opacity: blink ? 1 : 0 }]}
-        >
-          {t('arcade.cover.start')}
-        </Txt>
+        <Blink ms={500}>
+          {(on) => (
+            <Txt
+              font="press"
+              size={24}
+              align="center"
+              color={A.yellow}
+              shadow={hudShadow.textShadow}
+              style={[portrait ? styles.startP : styles.start, { opacity: on ? 1 : 0 }]}
+            >
+              {t('arcade.cover.start')}
+            </Txt>
+          )}
+        </Blink>
         <Hud label="1UP" value={score} style={portrait ? styles.hudLeftP : styles.hudLeft} />
         {portrait ? null : (
           <Hud label="HI-SCORE" value={hiScore} align="right" style={styles.hudRight} />

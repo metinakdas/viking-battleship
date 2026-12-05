@@ -96,13 +96,21 @@ export function randomFleet(rngOrSeed: Rng | number | string): Fleet {
   for (let attempt = 0; attempt < 100; attempt++) {
     let fleet: Fleet = [];
     let failed = false;
+    // Dolu ve komşu (değme) hücreler bir kez hesaplanır; her aday için filo yeniden taranmaz.
+    // canPlaceShip ile aynı sonuç ve aynı sıra (aynı tohum aynı filoyu verir), ~10 kat hızlı.
+    const blocked = new Set<number>();
     for (const { ship } of FLEET) {
-      const options = allPlacementsFor(ship).filter((p) => canPlaceShip(fleet, p));
+      const options = allPlacementsFor(ship).filter((p) =>
+        shipCells(p).every((c) => !blocked.has(cellIndex(c))),
+      );
       if (options.length === 0) {
         failed = true;
         break;
       }
-      fleet = [...fleet, rng.pick(options)];
+      const chosen = rng.pick(options);
+      fleet = [...fleet, chosen];
+      for (const c of shipCells(chosen)) blocked.add(cellIndex(c));
+      for (const c of shipHalo(chosen)) blocked.add(cellIndex(c));
     }
     if (!failed) return fleet;
   }

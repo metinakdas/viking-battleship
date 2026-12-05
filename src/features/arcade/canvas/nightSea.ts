@@ -578,6 +578,33 @@ export function startNightSea(
       o.x += o.v / 180;
     }
   }
+  /*
+   * Dalga desenleri için sin/cos tabloları (bir kez): sin(aX + φ) = sin(aX)·cos φ + cos(aX)·sin φ.
+   * Satır başına birkaç trigonometri, piksel başına yalnızca çarpma; karede ~25 bin Math.sin
+   * yerine ~200. Desen ve eşikler aynı.
+   */
+  const tab = (a: number) => {
+    const sn = new Float64Array(W),
+      cs = new Float64Array(W);
+    for (let X = 0; X < W; X++) {
+      sn[X] = S(X * a);
+      cs[X] = Math.cos(X * a);
+    }
+    return [sn, cs] as const;
+  };
+  // Orta dalga satırları: her satırın kendi frekansı (0.22 − 0.15k) ve piksel genişliği.
+  const waveRows: { y: number; k: number; pw: number; sn: Float64Array; cs: Float64Array }[] = [];
+  for (let y = HZ + 2; y < H - 14; y += 2 + Math.floor((y - HZ) / 22)) {
+    const k = (y - HZ) / (H - HZ);
+    const [sn, cs] = tab(0.22 - 0.15 * k);
+    waveRows.push({ y, k, pw: 1 + Math.floor(k * 3), sn, cs });
+  }
+  const [S06, C06] = tab(0.06);
+  const [S09, C09] = tab(0.09);
+  const [S023, C023] = tab(0.023);
+  const [S31, C31] = tab(0.31);
+  /** Ön köpük satırlarının satırdan bağımsız kısmı (karede bir kez). */
+  const foamQ = new Float64Array(W);
   let ss = { on: 0, x: 0, y: 0, vx: 0, vy: 0, l: 0 };
   function frame(ms: number) {
     const t = ms / 1000;
@@ -640,12 +667,22 @@ export function startNightSea(
       }
     }
     x.globalAlpha = 1;
-    for (let y = HZ + 2; y < H - 14; y += 2 + Math.floor((y - HZ) / 22)) {
-      const k = (y - HZ) / (H - HZ),
-        pw = 1 + Math.floor(k * 3);
+    for (const row of waveRows) {
+      // v = sin(aX + t(1 + 2k) + 1.7y) + sin(0.06X − 0.6t + y), tablolarla.
+      const { y, k, pw, sn, cs } = row,
+        p1 = t * (1 + k * 2) + y * 1.7,
+        p2 = -t * 0.6 + y,
+        c1 = Math.cos(p1),
+        s1 = S(p1),
+        c2 = Math.cos(p2),
+        s2 = S(p2);
       x.fillStyle = day ? (k < 0.45 ? '#6cc6f0' : '#bfeaff') : k < 0.45 ? '#4e58b8' : '#7f8ff0';
       for (let X = 0; X < W; X += pw) {
-        const v = S(X * (0.22 - 0.15 * k) + t * (1 + k * 2) + y * 1.7) + S(X * 0.06 - t * 0.6 + y);
+        const v =
+          (sn[X] as number) * c1 +
+          (cs[X] as number) * s1 +
+          (S06[X] as number) * c2 +
+          (C06[X] as number) * s2;
         if (v > 1.5) x.fillRect(X, y, pw, 1);
       }
     }
@@ -661,13 +698,32 @@ export function startNightSea(
     ships.forEach((o) => drawShip(o, t));
     drawBalls();
     drawBursts();
+    // Ön köpük: v = sin(0.09X + 1.2t + 0.4y) + sin(0.023X − 0.7t) + 0.5·sin(0.31X + 2t).
+    {
+      const ca = Math.cos(-t * 0.7),
+        sa = S(-t * 0.7),
+        cb = Math.cos(t * 2),
+        sb = S(t * 2);
+      for (let X = 0; X < W; X += 2)
+        foamQ[X] =
+          (S023[X] as number) * ca +
+          (C023[X] as number) * sa +
+          0.5 * ((S31[X] as number) * cb + (C31[X] as number) * sb);
+    }
+    let lastFill = '';
     for (let y = H - 16; y < H; y++) {
-      const thr = 1.75 - (y - (H - 16)) * 0.05;
+      const thr = 1.75 - (y - (H - 16)) * 0.05,
+        p = t * 1.2 + y * 0.4,
+        c1 = Math.cos(p),
+        s1 = S(p);
       for (let X = 0; X < W; X += 2) {
-        const v =
-          S(X * 0.09 + t * 1.2 + y * 0.4) + S(X * 0.023 - t * 0.7) + 0.5 * S(X * 0.31 + t * 2);
+        const v = (S09[X] as number) * c1 + (C09[X] as number) * s1 + (foamQ[X] as number);
         if (v > thr) {
-          x.fillStyle = v > thr + 0.25 ? '#eef2ff' : day ? '#a8e0ff' : '#8fa0ff';
+          const col = v > thr + 0.25 ? '#eef2ff' : day ? '#a8e0ff' : '#8fa0ff';
+          if (col !== lastFill) {
+            x.fillStyle = col;
+            lastFill = col;
+          }
           x.fillRect(X, y, 2, 1);
         }
       }

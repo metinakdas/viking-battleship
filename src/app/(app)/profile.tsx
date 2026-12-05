@@ -42,6 +42,7 @@ export default function Profile() {
   return (
     <ProfileScreen
       name={player.displayName}
+      avatar={player.avatar}
       isGuest={player.isGuest}
       email={email}
       summary={summarize(records, player.id)}

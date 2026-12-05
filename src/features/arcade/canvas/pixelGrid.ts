@@ -102,14 +102,155 @@ export function startPixelGrid(
     x = cv.getContext('2d') as Ctx;
   cv.width = W;
   cv.height = W;
+  // Son atanan dolgu rengi: aynı renk art arda atanınca tarayıcı rengi yeniden ayrıştırmaz
+  // (dalga pikselleri ve gemi kareleri karede binlerce fillRect çağırır).
+  let curFill = '';
+  const fill = (col: string) => {
+    if (col !== curFill) {
+      x.fillStyle = col;
+      curFill = col;
+    }
+  };
   const P = (a: number, b: number, w: number, h: number, col: string) => {
-    x.fillStyle = col;
+    fill(col);
     x.fillRect(a, b, w, h);
   };
+  // Dalga deseni için sin/cos tabloları: sin(aX + φ) = sin(aX)·cos φ + cos(aX)·sin φ. Satır başına
+  // 4 trigonometri, piksel başına yalnızca çarpma (karede ~13 bin Math.sin yerine). Görüntü aynı.
+  const SA = new Float64Array(W),
+    CA = new Float64Array(W),
+    SB = new Float64Array(W),
+    CB = new Float64Array(W);
+  for (let X = 0; X < W; X++) {
+    SA[X] = S(X * 0.35);
+    CA[X] = Math.cos(X * 0.35);
+    SB[X] = S(X * 0.13);
+    CB[X] = Math.cos(X * 0.13);
+  }
   // Geçerli kozmetik görünüm (her karede config'ten).
   let look: GridLook = {};
   const FL = (): FlameLook => look.flame ?? DEFAULT_FLAME;
   const BL = (): BallLook => look.ball ?? DEFAULT_BALL;
+  type Q = (a: number, b: number, w: number, h: number, col: string) => void;
+  /**
+   * Geminin zamana bağlı olmayan katmanı: gövde, kuşaklar, kıç pencereleri, cıvadra ve flok
+   * (batıkta kırık direkler). q, geminin kendi eksenindeki (a: boy, b: en) dikdörtgeni çizer.
+   */
+  function hull(
+    q: Q,
+    K: ShipStyle,
+    L: number,
+    m: number,
+    mid: number,
+    sunk: boolean,
+    pal: Palette,
+    skin?: ShipSkin,
+  ) {
+    // Gövde: kıç (a=0) küt, pruva (a=L) sivri. Her sütun: dış çizgi, borda kuşağı, güverte.
+    const bs = L - C * K.taper;
+    const castle = Math.round(L * K.castleLen);
+    for (let a = 1; a < L - 1; a++) {
+      let i = m;
+      if (a > bs) {
+        const k = (a - bs) / (C * K.taper);
+        i = m + Math.round(k * k * (mid - m));
+      }
+      if (a < 2) i = m + 1;
+      const w = C - 2 * i;
+      if (w < 1) continue;
+      q(a, i, 1, w, pal.outline);
+      if (w > 2) q(a, i + 1, 1, w - 2, pal.side);
+      if (w > 4) {
+        q(a, i + 2, 1, w - 4, a < castle ? pal.castle : pal.deck);
+        // Tahta kaplama: boyuna derzler + aralıklı enine ekler.
+        for (let b = i + 3; b < i + w - 2; b += 3) q(a, b, 1, 1, pal.deck2);
+        if (a % Math.max(4, Math.round(C * 0.7)) === 0) q(a, i + 2, 1, w - 4, pal.deck2);
+        if (a === castle) q(a, i + 1, 1, w - 2, pal.outline);
+      }
+      const stripe = skin ? skin.stripe : K.stripe;
+      if (!sunk && stripe && w > 4) {
+        q(a, i + 1, 1, 1, stripe);
+        q(a, i + w - 2, 1, 1, stripe);
+      }
+    }
+    if (!sunk) {
+      // Kıç pencereleri (top lumbarlarıyla çakışmaz: lumbarlar kasaranın gerisinden başlar)
+      if (K.castleLen > 0) for (let b = mid - 2; b <= mid + 1; b += 2) q(1, b, 1, 1, '#ffe08a');
+      // Cıvadra (pruvadan uzanan direk) + flok yelkeni (lumbarlar pruva incelmesinden önce biter)
+      const bw = Math.round(C * 0.5);
+      q(L - bw, mid, bw, 1, pal.outline);
+      if (K.jib)
+        for (let j = 0; j < bw - 1; j++)
+          q(L - bw + j, mid + 1, 1, Math.max(1, (bw - j) >> 1), '#e9dfc0');
+    } else {
+      // Kırık direk kütükleri, devrilmiş bir direk, yüzen yelken parçaları
+      K.masts.forEach((fr, k) => {
+        const a0 = Math.round(fr * L);
+        q(a0, mid - 1, 2, 2, '#0a0806');
+        if (k === 0)
+          for (let j = 0; j < Math.round(C * 0.6); j++)
+            q(a0 + j, mid - 1 - (j >> 1), 1, 1, '#4a3a2c');
+        q(a0 + 2, mid + 2, 2, 1, '#8a8474');
+      });
+    }
+  }
+  /**
+   * Durağan gövde katmanı önbelleği (tip, boy, yön, batık, boya). Gemi başına karede ~400
+   * fillRect yerine tek drawImage; tamsayı konumda opak piksellerin kopyası olduğu için görüntü
+   * birebir aynı. Kenar payı: hiçbir parça kesilmesin.
+   */
+  const hulls = new Map<string, HTMLCanvasElement>();
+  const skinKeys = new WeakMap<ShipSkin, string>();
+  const PAD = C;
+  function hullImage(
+    kind: string,
+    n: number,
+    v: 0 | 1,
+    sunk: boolean,
+    K: ShipStyle,
+    L: number,
+    m: number,
+    mid: number,
+    pal: Palette,
+    skin?: ShipSkin,
+  ) {
+    let sk = '';
+    if (skin) {
+      sk = skinKeys.get(skin) ?? Object.values(skin).join(',');
+      skinKeys.set(skin, sk);
+    }
+    const key = kind + '|' + n + '|' + v + '|' + (sunk ? 1 : 0) + '|' + sk;
+    let img = hulls.get(key);
+    if (!img) {
+      if (hulls.size > 64) hulls.clear();
+      img = document.createElement('canvas');
+      const len = L + 2 * PAD,
+        wid = C + 2 * PAD;
+      img.width = v ? wid : len;
+      img.height = v ? len : wid;
+      const g = img.getContext('2d') as Ctx;
+      let gf = '';
+      hull(
+        (a, b, w, h, col) => {
+          if (col !== gf) {
+            g.fillStyle = col;
+            gf = col;
+          }
+          if (v) g.fillRect(PAD + b, PAD + a, h, w);
+          else g.fillRect(PAD + a, PAD + b, w, h);
+        },
+        K,
+        L,
+        m,
+        mid,
+        sunk,
+        pal,
+        skin,
+      );
+      hulls.set(key, img);
+    }
+    return img;
+  }
   /**
    * Tepeden görünüş gemi; her tipin kendi gövdesi, boyası, direk sayısı ve yelken düzeni var
    * (SHIP_STYLE). Batık: kömürleşmiş gövde, kırık direkler, gövdeyi yalayan dalgalar.
@@ -141,33 +282,16 @@ export function startPixelGrid(
     const sail = skin?.sail ?? '#efe6c8',
       sailShade = skin?.sailShade ?? '#b9ad8c';
     x.globalAlpha = a1;
-    // Gövde: kıç (a=0) küt, pruva (a=L) sivri. Her sütun: dış çizgi, borda kuşağı, güverte.
     const bs = L - C * K.taper;
     const castle = Math.round(L * K.castleLen);
-    for (let a = 1; a < L - 1; a++) {
-      let i = m;
-      if (a > bs) {
-        const k = (a - bs) / (C * K.taper);
-        i = m + Math.round(k * k * (mid - m));
-      }
-      if (a < 2) i = m + 1;
-      const w = C - 2 * i;
-      if (w < 1) continue;
-      p(a, i, 1, w, pal.outline);
-      if (w > 2) p(a, i + 1, 1, w - 2, pal.side);
-      if (w > 4) {
-        p(a, i + 2, 1, w - 4, a < castle ? pal.castle : pal.deck);
-        // Tahta kaplama: boyuna derzler + aralıklı enine ekler.
-        for (let b = i + 3; b < i + w - 2; b += 3) p(a, b, 1, 1, pal.deck2);
-        if (a % Math.max(4, Math.round(C * 0.7)) === 0) p(a, i + 2, 1, w - 4, pal.deck2);
-        if (a === castle) p(a, i + 1, 1, w - 2, pal.outline);
-      }
-      const stripe = skin ? skin.stripe : K.stripe;
-      if (!sunk && stripe && w > 4) {
-        p(a, i + 1, 1, 1, stripe);
-        p(a, i + w - 2, 1, 1, stripe);
-      }
-    }
+    // Durağan katman: opak gemide önbellekten tek kopya; yarı saydam (sürüklenen) gemide doğrudan.
+    if (a1 === 1)
+      x.drawImage(
+        hullImage(kind ?? defaultKind(n), n, v, sunk, K, L, m, mid, pal, skin),
+        X0 - PAD,
+        Y0 - PAD,
+      );
+    else hull(p, K, L, m, mid, sunk, pal, skin);
     if (!sunk) {
       // Top lumbarları (yanıp sönen fener ışığı) yalnızca savaş gemilerinde.
       if (K.guns)
@@ -176,14 +300,6 @@ export function startPixelGrid(
           p(a, m + 1, 1, 1, on ? '#ffd23f' : '#2a1608');
           p(a, C - m - 2, 1, 1, on ? '#ffd23f' : '#2a1608');
         }
-      // Kıç pencereleri
-      if (K.castleLen > 0) for (let b = mid - 2; b <= mid + 1; b += 2) p(1, b, 1, 1, '#ffe08a');
-      // Cıvadra (pruvadan uzanan direk) + flok yelkeni
-      const bw = Math.round(C * 0.5);
-      p(L - bw, mid, bw, 1, pal.outline);
-      if (K.jib)
-        for (let j = 0; j < bw - 1; j++)
-          p(L - bw + j, mid + 1, 1, Math.max(1, (bw - j) >> 1), '#e9dfc0');
       // Direkler ve yelkenler
       K.masts.forEach((fr, k) => {
         const a0 = Math.round(fr * L),
@@ -214,15 +330,6 @@ export function startPixelGrid(
       p(0, mid - 1, 1, 3, '#3a2210');
       p(1, mid - 3, 2, 2, skin?.flag ?? K.flag);
     } else {
-      // Kırık direk kütükleri, devrilmiş bir direk, yüzen yelken parçaları
-      K.masts.forEach((fr, k) => {
-        const a0 = Math.round(fr * L);
-        p(a0, mid - 1, 2, 2, '#0a0806');
-        if (k === 0)
-          for (let j = 0; j < Math.round(C * 0.6); j++)
-            p(a0 + j, mid - 1 - (j >> 1), 1, 1, '#4a3a2c');
-        p(a0 + 2, mid + 2, 2, 1, '#8a8474');
-      });
       // Gövdeyi yalayan dalgalar: batmakta olduğu belli olsun
       x.globalAlpha = a1 * 0.8;
       for (let a = 2; a < L - 2; a++) {
@@ -350,7 +457,7 @@ export function startPixelGrid(
     x.globalAlpha = 1;
   }
   function dash(x0: number, y0: number, w: number, h: number, col: string, ph: number) {
-    x.fillStyle = col;
+    fill(col);
     for (let i = 0; i < w; i++)
       if (((i + ph) >> 1) % 2 === 0) {
         x.fillRect(x0 + i, y0, 1, 1);
@@ -368,7 +475,7 @@ export function startPixelGrid(
   const fxs: Fx[] = [];
   let seen: Set<string> | null = null;
   const disc = (cx: number, cy: number, rad: number, col: string) => {
-    x.fillStyle = col;
+    fill(col);
     const rr = Math.round(rad);
     for (let y = -rr; y <= rr; y++) {
       const w = Math.floor(Math.sqrt(rr * rr - y * y));
@@ -408,7 +515,7 @@ export function startPixelGrid(
     if (u < 0.6) {
       const rr = (u / 0.6) * size * 1.2;
       x.globalAlpha = 1 - u / 0.6;
-      x.fillStyle = FL().core;
+      fill(FL().core);
       for (let a = 0; a < 28; a++)
         x.fillRect(
           Math.round(cx + Math.cos((a / 28) * Math.PI * 2) * rr),
@@ -421,7 +528,7 @@ export function startPixelGrid(
       const a = (k / 16) * Math.PI * 2 + k,
         d = u * (0.6 + (k % 4) * 0.22) * size;
       x.globalAlpha = Math.max(0, 1 - u);
-      x.fillStyle = k % 3 ? FL().sparks[2] : FL().sparks[0];
+      fill(k % 3 ? FL().sparks[2] : FL().sparks[0]);
       x.fillRect(
         Math.round(cx + Math.cos(a) * d),
         Math.round(cy + Math.sin(a) * d - u * size * 0.25),
@@ -467,12 +574,12 @@ export function startPixelGrid(
           py = sy + (cy - sy) * u - Math.sin(Math.PI * u) * C * 2.2;
         x.globalAlpha = 0.35;
         const bl = BL();
-        x.fillStyle = bl.trail;
+        fill(bl.trail);
         x.fillRect(Math.round(px - (cx - sx) * 0.04), Math.round(py + 2), 2, 2);
         x.fillRect(Math.round(px - (cx - sx) * 0.08), Math.round(py + 4), 2, 2);
         x.globalAlpha = 1;
         disc(px, py, Math.max(1.5, C * 0.16 * (1 - u * 0.4)), bl.body);
-        x.fillStyle = bl.shine;
+        fill(bl.shine);
         x.fillRect(Math.round(px - 1), Math.round(py - 1), 1, 1);
         continue;
       }
@@ -485,9 +592,9 @@ export function startPixelGrid(
       else {
         const hgt = Math.sin(Math.PI * Math.min(1, v * 1.4)) * C * 0.9;
         x.globalAlpha = Math.max(0, 1 - v);
-        x.fillStyle = '#eef6ff';
+        fill('#eef6ff');
         x.fillRect(Math.round(cx - 1), Math.round(cy - hgt), 3, Math.round(hgt));
-        x.fillStyle = '#9fd0ff';
+        fill('#9fd0ff');
         for (let k = 0; k < 16; k++) {
           const a = (k / 16) * Math.PI * 2,
             rr = v * C * 0.6;
@@ -526,12 +633,25 @@ export function startPixelGrid(
     for (let r = 0; r < N; r++)
       for (let c = 0; c < N; c++) P(c * C, r * C, C, C, (r + c) % 2 ? sea[0] : sea[1]);
     const thr = isDay() ? 1.68 : 1.55;
-    for (let y = 0; y < W; y += 2)
+    for (let y = 0; y < W; y += 2) {
+      // v = sin(0.35X + 0.9y + 2t) + sin(0.13X − 0.4y − 1.3t), tablolarla.
+      const p1 = y * 0.9 + t * 2,
+        p2 = -y * 0.4 - t * 1.3,
+        c1 = Math.cos(p1),
+        s1 = S(p1),
+        c2 = Math.cos(p2),
+        s2 = S(p2),
+        row = ((y / C) | 0) * N;
       for (let X = 0; X < W; X++) {
-        if (shot[((y / C) | 0) * N + ((X / C) | 0)]) continue;
-        const v = S(X * 0.35 + y * 0.9 + t * 2) + S(X * 0.13 - y * 0.4 - t * 1.3);
+        if (shot[row + ((X / C) | 0)]) continue;
+        const v =
+          (SA[X] as number) * c1 +
+          (CA[X] as number) * s1 +
+          (SB[X] as number) * c2 +
+          (CB[X] as number) * s2;
         if (v > thr) P(X, y, 1, 1, v > 1.85 ? sea[2] : sea[3]);
       }
+    }
     for (let i = 0; i < N * N; i++)
       if (shot[i] && !pending(t, shot[i] === 2 ? 'hit' : 'miss', i % N, (i / N) | 0))
         P((i % N) * C, ((i / N) | 0) * C, C, C, shot[i] === 2 ? sea[6] : sea[5]);

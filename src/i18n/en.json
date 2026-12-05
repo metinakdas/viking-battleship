@@ -33,7 +33,9 @@
       "name_taken": "This captain name is taken.",
       "email_not_confirmed": "Your email is not confirmed yet. Click the link in your inbox.",
       "confirm_email": "We sent a confirmation link to your email. Sign in after confirming.",
-      "rate_limited": "Too many attempts. Wait a little and try again."
+      "rate_limited": "Too many attempts. Wait a little and try again.",
+      "oauth_failed": "Social sign-in could not be completed. Try again.",
+      "provider_disabled": "This sign-in method is not enabled yet."
     }
   },
   "lobby": {
@@ -134,6 +136,46 @@
         "guestTitle": "GUEST CAPTAIN",
         "registerTitle": "SIGN UP",
         "guestText": "Pick a name and set sail right away. Your progress stays on this device."
+      },
+      "quick": {
+        "title": "QUICK PLAY",
+        "play": "▶ PLAY",
+        "avatar": "YOUR AVATAR",
+        "prev": "PREVIOUS AVATAR",
+        "next": "NEXT AVATAR",
+        "random": "RANDOM AVATAR",
+        "color": "COLOUR",
+        "language": "LANGUAGE",
+        "orWith": "OR SIGN IN WITH",
+        "withProvider": "SIGN IN WITH {provider}",
+        "haveAccount": "HAVE AN ACCOUNT? SIGN IN",
+        "offline": "NOT AVAILABLE IN OFFLINE MODE",
+        "signingIn": "SIGNING IN…",
+        "callbackFailed": "SIGN-IN FAILED",
+        "backToLogin": "◂ BACK TO SIGN IN",
+        "swipeHint": "SWIPE OR TAP THE ARROWS",
+        "figures": {
+          "captain": "CAPTAIN",
+          "admiral": "ADMIRAL",
+          "pirate": "PIRATE",
+          "sailor": "SAILOR",
+          "lookout": "LOOKOUT",
+          "cook": "COOK",
+          "mermaid": "MERMAID",
+          "kraken": "KRAKEN",
+          "parrot": "PARROT",
+          "skeleton": "SKELETON",
+          "navigator": "NAVIGATOR",
+          "gunner": "GUNNER"
+        },
+        "colors": {
+          "red": "RED",
+          "gold": "GOLD",
+          "blue": "BLUE",
+          "green": "GREEN",
+          "iron": "IRON",
+          "cream": "CREAM"
+        }
       }
     },
     "header": {
@@ -183,8 +225,9 @@
       "random": "RANDOM",
       "clear": "CLEAR",
       "readyButton": "READY FOR BATTLE ▶",
+      "hint": "Click a square: place · Drag: move · Click a ship or R: rotate",
       "mobile": {
-        "hint": "Pick a ship, then tap a square. Drag to move, ↻ to rotate.",
+        "hint": "Tap a square to place the selected ship. Drag to move. Tap a ship to rotate.",
         "done": "Fleet complete. Ready when you are!"
       }
     },
