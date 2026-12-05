@@ -80,7 +80,8 @@ type UserEvents = {
 
 /**
  * Kullanıcıya özel bildirim kanalı ('user:<id>'): eşleşme (kuyrukta bekleyen için yeni maç),
- * gelen özel mesajlar ve arkadaşlık değişiklikleri. Satırlar sunucuda RLS'ten geçer.
+ * gelen özel mesajlar (Postgres Changes, satırlar RLS'ten geçer) ve arkadaşlık değişiklikleri
+ * (veritabanından Broadcast, boş yük: yalnızca "listeyi tazele").
  */
 export class UserRealtime {
   private channel: RealtimeChannel | null = null;
@@ -116,26 +117,9 @@ export class UserRealtime {
         },
         (p) => this.emit('message', p.new as MessageRow),
       )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'friendships',
-          filter: `addressee_id=eq.${userId}`,
-        },
-        () => this.emit('friendship', null),
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'friendships',
-          filter: `requester_id=eq.${userId}`,
-        },
-        () => this.emit('friendship', null),
-      )
+      // Arkadaşlık değişikliğini veritabanı tetikleyicisi Broadcast ile bildirir: Postgres
+      // Changes RLS'li tablolarda süzgeçli DELETE olaylarını iletmediği için silmeler kaçıyordu.
+      .on('broadcast', { event: 'friendship' }, () => this.emit('friendship', null))
       .subscribe((status) => {
         this.ready = status === 'SUBSCRIBED';
         if (this.ready) {

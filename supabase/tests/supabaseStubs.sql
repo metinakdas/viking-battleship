@@ -30,8 +30,14 @@ create table realtime.messages (
   id bigint generated always as identity primary key,
   topic text not null,
   extension text not null,
+  event text,
   payload jsonb
 );
+-- Supabase'deki realtime.send imzası; burada yalnızca kaydı yazar (yayın yok).
+create function realtime.send(payload jsonb, event text, topic text, private boolean default true)
+returns void language sql as $$
+  insert into realtime.messages (topic, extension, event, payload) values ($3, 'broadcast', $2, $1)
+$$;
 alter table realtime.messages enable row level security;
 grant select, insert on realtime.messages to authenticated;
 create function realtime.topic() returns text language sql stable as $$

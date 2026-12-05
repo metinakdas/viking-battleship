@@ -3,7 +3,7 @@
  * RLS ve oyun fonksiyonları kullanıcı rolleriyle denenir. Sunucudaki atış kuralları, aynı atış
  * dizisi istemci motoruna (src/game) da oynatılarak karşılaştırılır.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { PGlite } from '@electric-sql/pglite';
@@ -22,7 +22,11 @@ import {
 const read = (file: string) => readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8');
 
 const STUBS = read('./supabaseStubs.sql');
-const MIGRATION = read('../migrations/20261203000000_init.sql');
+/** Tüm migration'lar, Supabase'in uyguladığı sırayla (dosya adındaki zaman damgası). */
+const MIGRATIONS = readdirSync(fileURLToPath(new URL('../migrations/', import.meta.url)))
+  .filter((f) => f.endsWith('.sql'))
+  .sort()
+  .map((f) => read(`../migrations/${f}`));
 
 let db: PGlite;
 
@@ -137,7 +141,7 @@ const FLEET_A_CELLS = FLEET_A.flatMap((p) => {
 beforeAll(async () => {
   db = await PGlite.create();
   await db.exec(STUBS);
-  await db.exec(MIGRATION);
+  for (const sql of MIGRATIONS) await db.exec(sql);
 }, 60_000);
 
 afterAll(async () => {
@@ -645,6 +649,39 @@ describe('arkadaşlık ve mesajlar', () => {
     // Engelleyen kaldırabilir.
     await as(a, 'select public.remove_friendship($1)', [b.id]);
     expect(await admin('select * from public.friendships')).toEqual([]);
+  });
+
+  it('her arkadaşlık değişikliği iki tarafın kanalına bildirilir (silme dahil)', async () => {
+    const notified = async () => {
+      const rows = await admin<{ topic: string }>(
+        `select topic from realtime.messages where event = 'friendship' order by id`,
+      );
+      await admin('delete from realtime.messages');
+      return rows.map((r) => r.topic).sort();
+    };
+    const both = [`user:${a.id}`, `user:${b.id}`].sort();
+    await admin('delete from realtime.messages');
+
+    await as(a, 'select public.send_friend_request($1)', ['Bjorn']);
+    expect(await notified()).toEqual(both);
+    const id = (await admin<{ id: string }>('select id from public.friendships'))[0]!.id;
+    await as(b, 'select public.respond_friend_request($1, false)', [id]); // reddet = silme
+    expect(await notified()).toEqual(both);
+
+    await as(a, 'select public.send_friend_request($1)', ['Bjorn']);
+    await as(b, 'select public.send_friend_request($1)', ['Astrid']); // kabul = güncelleme
+    await notified();
+    await as(b, 'select public.remove_friendship($1)', [a.id]);
+    expect(await notified()).toEqual(both);
+
+    // Engel: silme yok, yalnızca ekleme; yine de engellenen taraf listesini tazelemeli.
+    await as(a, 'select public.block_user($1)', [b.id]);
+    expect(await notified()).toEqual(both);
+    // Bildirim yükü boştur: engel kaydı yayınla sızmaz.
+    await as(a, 'select public.remove_friendship($1)', [b.id]);
+    expect(await admin(`select distinct payload from realtime.messages`)).toEqual([
+      { payload: {} },
+    ]);
   });
 
   it('misafir arkadaşlık ve özel mesaj kullanamaz', async () => {

@@ -19,6 +19,7 @@ eskisi gibi sahte (cihazda) servislerle çalışır. Geliştirme ve testler sunu
 ```
 supabase/
   migrations/20261203000000_init.sql  Tablolar, RLS, fonksiyonlar, Realtime yetkileri, pg_cron
+  migrations/20261205000000_friendship_broadcast.sql  Arkadaşlık değişikliğini Broadcast ile bildirir
   tests/schema.test.ts                SQL'in testleri (PGlite = WASM PostgreSQL, sunucu gerekmez)
   tests/supabaseStubs.sql             Testler için auth/realtime şemalarının taklidi
 .github/workflows/keep-alive.yml      Supabase'i uyutmayan zamanlanmış iş
@@ -45,13 +46,19 @@ arayüzü uygular.
 | Kanal | Tür | İçerik |
 |---|---|---|
 | `online` | Presence | Herkesin "çevrimiçi / oyunda" durumu |
-| `user:<id>` | Postgres Changes | Bekleyen oyuncu için açılan maç, gelen mesaj, arkadaşlık değişikliği |
+| `user:<id>` | Postgres Changes | Bekleyen oyuncu için açılan maç, gelen mesaj |
+| `user:<id>` | Broadcast (veritabanından) | Arkadaşlık değişikliği: boş "listeyi tazele" bildirimi |
 | `match:<id>` | Postgres Changes | `matches` güncellemesi, yeni `moves` satırı |
 | `match:<id>` | Broadcast | Maç içi sohbet (veritabanına yazılmaz) |
 | `match:<id>` | Presence | Rakibin bağlantısı |
 
 Kanalların hepsi özel (private). Kimin hangi kanala girebileceğine `can_use_realtime_topic`
 fonksiyonu karar verir. Postgres Changes satırları ayrıca tablo RLS'inden geçer.
+
+Arkadaşlık için Postgres Changes kullanılmaz: RLS'li tablolarda DELETE olayının eski satırında
+yalnızca birincil anahtar bulunur, `requester_id`/`addressee_id` süzgeçli DELETE aboneliği hiç
+tetiklenmez (arkadaşlıktan çıkarma, reddetme ve engelleme karşı tarafa ulaşmazdı). Bunun yerine
+`friendships` tablosundaki tetikleyici iki tarafın `user:<id>` kanalına `realtime.send` ile yayın yapar.
 
 ## Güvenlik ve hile koruması
 
@@ -75,7 +82,8 @@ fonksiyonu karar verir. Postgres Changes satırları ayrıca tablo RLS'inden ge�
 ### 1. Supabase
 
 1. [supabase.com](https://supabase.com)'da proje aç (bölge: Frankfurt, Türkiye'ye en yakın).
-2. **SQL Editor** → `supabase/migrations/20261203000000_init.sql` dosyasının tamamını yapıştır → Run.
+2. **SQL Editor** → `supabase/migrations/` içindeki dosyaları ad sırasıyla (eskiden yeniye) tek tek
+   yapıştır → Run.
 3. **Authentication → Sign In / Providers**:
    - Email: açık. Geliştirmede **Confirm email** kapalı (Supabase'in kendi e-posta sınırı çok düşük).
    - **Allow anonymous sign-ins**: açık (misafir oyuncular için).
