@@ -5,31 +5,9 @@ import { PixelIcon } from './pixelIcons';
 import { gridToPaths, type PixelPath } from './pixelPaths';
 
 /**
- * Hızlı oyun girişinin piksel simgeleri: avatar okları, zar ve sosyal giriş işaretleri.
+ * Hızlı oyun girişinin piksel simgeleri: avatar kalemi, zar ve sosyal giriş işaretleri.
  * Sosyal işaretler marka çizimi değil, tanınır birer piksel harf/siluet.
  */
-
-const ARROW_LEFT = ['...##', '..###', '.####', '#####', '.####', '..###', '...##'];
-const ARROW_RIGHT = ARROW_LEFT.map((r) => [...r].reverse().join(''));
-
-export function ArrowIcon({
-  dir,
-  color,
-  size,
-}: {
-  dir: 'left' | 'right';
-  color: string;
-  size: number;
-}) {
-  return (
-    <PixelIcon
-      rows={dir === 'left' ? ARROW_LEFT : ARROW_RIGHT}
-      color={color}
-      width={(size * 5) / 7}
-      height={size}
-    />
-  );
-}
 
 const glyphCache = new Map<string, PixelPath[]>();
 
@@ -90,6 +68,41 @@ const DIE = [
 export function DiceIcon({ size }: { size: number }) {
   return (
     <PixelGlyph rows={DIE} palette={{ '#': '#1a1030', w: '#f3ead0', k: '#1a1030' }} size={size} />
+  );
+}
+
+const PENCIL = [
+  '.........kk.',
+  '........kppk',
+  '.......kpppk',
+  '......kmppk.',
+  '.....khmmk..',
+  '....khyok...',
+  '...khyok....',
+  '..khyok.....',
+  '.kwyok......',
+  '.kwwk.......',
+  'kgwk........',
+  'kkk.........',
+];
+
+/** Kalem (avatarı değiştir rozeti): pembe silgi, metal bilezik, sarı gövde, ahşap uç. */
+export function PencilIcon({ size }: { size: number }) {
+  return (
+    <PixelGlyph
+      rows={PENCIL}
+      palette={{
+        k: '#1a1030',
+        p: '#ff7aa8',
+        m: '#c9d1dc',
+        h: '#fff2a8',
+        y: '#ffc12e',
+        o: '#d9861a',
+        w: '#f3d9a4',
+        g: '#3a3550',
+      }}
+      size={size}
+    />
   );
 }
 

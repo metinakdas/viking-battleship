@@ -178,17 +178,14 @@ describe('profiller', () => {
     }
   });
 
-  it('hesap adları büyük/küçük harf duyarsız benzersizdir; misafir adları değil', async () => {
+  it('adlar büyük/küçük harf duyarsız benzersizdir; yazılan ad sessizce değişmez', async () => {
     await signUp('Björn');
-    const dup = await signUp('björn');
-    expect((await profile(dup)).username).not.toBe('björn');
-    expect((await profile(dup)).username).toMatch(/^björn\d{5}$/);
-
+    await expectError(signUp('björn'), 'name_taken');
     const g1 = await signUp('Demir Ulf', { guest: true });
-    const g2 = await signUp('Demir Ulf', { guest: true });
-    expect((await profile(g1)).username).toBe('Demir Ulf');
-    expect((await profile(g2)).username).toBe('Demir Ulf');
-    expect((await profile(g2)).is_guest).toBe(true);
+    await expectError(signUp('Demir Ulf', { guest: true }), 'name_taken');
+    expect(await profile(g1)).toMatchObject({ username: 'Demir Ulf', is_guest: true });
+    // Reddedilen kayıtta kullanıcı da oluşmaz.
+    expect(await admin('select id from auth.users')).toHaveLength(2);
   });
 
   it('geçersiz ad gelirse "Kaptan" kullanılır', async () => {
@@ -196,7 +193,7 @@ describe('profiller', () => {
     expect((await profile(u)).username).toBe('Kaptan');
   });
 
-  it('is_username_available misafirleri saymaz ve adı normalleştirir', async () => {
+  it('is_username_available misafirleri de sayar ve adı normalleştirir', async () => {
     const u = await signUp('Astrid');
     await signUp('Leif', { guest: true });
     const check = async (name: string) =>
@@ -209,7 +206,8 @@ describe('profiller', () => {
         await as<{ ok: boolean }>(other, 'select public.is_username_available($1) as ok', [name])
       )[0]!.ok;
     expect(await checkOther('ASTRID')).toBe(false);
-    expect(await checkOther('Leif')).toBe(true);
+    expect(await checkOther('Leif')).toBe(false);
+    expect(await checkOther('Leifur')).toBe(true);
   });
 
   it('misafir hesaba yükseltilir; kimlik ve istatistik korunur', async () => {
@@ -813,6 +811,7 @@ describe('güvenlik sıkılaştırması', () => {
         'public.make_move',
         'public.place_ships',
         'public.remove_friendship',
+        'public.release_guest_name',
         'public.request_rematch',
         'public.resign_match',
         'public.respond_friend_request',
@@ -976,8 +975,8 @@ describe('güvenlik sıkılaştırması', () => {
 
   it('misafir bir hesabın adını birebir alamaz', async () => {
     await signUp('Alice');
-    const g = await signUp('alice', { guest: true });
-    expect((await profile(g)).username).toMatch(/^alice\d{5}$/);
+    await expectError(signUp('alice', { guest: true }), 'name_taken');
+    const g = await signUp('Misafir Kaptan', { guest: true });
     await expectError(as(g, 'select public.set_username($1)', ['ALICE']), 'name_taken');
     await as(g, 'select public.set_username($1)', ['Deniz Kurdu']);
     expect((await profile(g)).username).toBe('Deniz Kurdu');
@@ -1112,5 +1111,161 @@ describe('sosyal giriş profilleri (Google, X, GitHub)', () => {
               has_function_privilege('authenticated', 'private.random_avatar()', 'execute') as auth`,
     );
     expect(rows[0]).toEqual({ anon: false, auth: false });
+  });
+});
+
+describe('benzersiz adlar (hesap ve misafir)', () => {
+  /** Girişsiz (anon) ad denetimi: hızlı oyun alanı yazarken bunu sorar. */
+  async function anonAvailable(name: string) {
+    await db.exec('reset role');
+    await db.query(`select set_config('request.jwt.claims', '', false)`);
+    await db.exec('set role anon');
+    try {
+      return (
+        await db.query<{ ok: boolean }>('select public.is_username_available($1) as ok', [name])
+      ).rows[0]!.ok;
+    } finally {
+      await db.exec('reset role');
+    }
+  }
+
+  /** Misafiri 2 gün öncesine çeker: giriş ve kayıt zamanı eski (maçı yoksa bayat). */
+  async function makeIdle(user: User) {
+    await admin(
+      `update auth.users set created_at = now() - interval '2 days',
+         last_sign_in_at = now() - interval '2 days' where id = $1`,
+      [user.id],
+    );
+  }
+
+  it('misafir-misafir: aynı ad (büyük/küçük harf duyarsız) ikinci kez alınamaz', async () => {
+    await signUp('Demir Leif', { guest: true });
+    expect(await anonAvailable('demir leif')).toBe(false);
+    expect(await anonAvailable('  DEMIR   Leif ')).toBe(false);
+    await expectError(signUp('DEMIR LEIF', { guest: true }), 'name_taken');
+    expect(await anonAvailable('Demir Leif2')).toBe(true);
+  });
+
+  it('misafir-hesap: iki yönde de çakışma reddedilir', async () => {
+    await signUp('Gök Astrid', { guest: true });
+    await expectError(signUp('gök astrid'), 'name_taken');
+    await signUp('Tunç Ivar');
+    await expectError(signUp('TUNÇ IVAR', { guest: true }), 'name_taken');
+  });
+
+  it('bayat misafirin adı devralınır; eski misafir ad+rakam olur', async () => {
+    const old = await signUp('Kuzgun Ulf', { guest: true });
+    await makeIdle(old);
+    expect(await anonAvailable('kuzgun ulf')).toBe(true);
+    const fresh = await signUp('kuzgun ulf', { guest: true });
+    expect((await profile(fresh)).username).toBe('kuzgun ulf');
+    expect((await profile(old)).username).toMatch(/^Kuzgun Ulf\d{5}$/);
+  });
+
+  it('bayat misafirin adı set_username ile de devralınır', async () => {
+    const old = await signUp('Buz Sigrid', { guest: true });
+    await makeIdle(old);
+    const me = await signUp('Demir Harald');
+    await as(me, 'select public.set_username($1)', ['BUZ SIGRID']);
+    expect((await profile(me)).username).toBe('BUZ SIGRID');
+    expect((await profile(old)).username).toMatch(/^Buz Sigrid\d{5}$/);
+  });
+
+  it('etkin misafirin ve hesabın adı devralınmaz', async () => {
+    // Eski kayıt ama yeni giriş: etkin.
+    const signedIn = await signUp('Ejder Ylva', { guest: true });
+    await admin(
+      `update auth.users set created_at = now() - interval '3 days', last_sign_in_at = now()
+       where id = $1`,
+      [signedIn.id],
+    );
+    await expectError(signUp('Ejder Ylva', { guest: true }), 'name_taken');
+
+    // Eski giriş ama son 24 saatte maçı var: etkin.
+    const playing = await signUp('Kızıl Ingrid', { guest: true });
+    const rival = await signUp('Rakip Kaptan');
+    await pair(playing, rival);
+    await makeIdle(playing);
+    expect(await anonAvailable('Kızıl Ingrid')).toBe(false);
+    await expectError(signUp('kızıl ingrid', { guest: true }), 'name_taken');
+
+    // Hesap ne kadar eski olursa olsun.
+    const account = await signUp('Eski Hesap');
+    await makeIdle(account);
+    expect(await anonAvailable('Eski Hesap')).toBe(false);
+    await expectError(signUp('eski hesap', { guest: true }), 'name_taken');
+    expect((await profile(account)).username).toBe('Eski Hesap');
+  });
+
+  it('kendi adı engel değildir (büyük/küçük harf değişikliği dahil)', async () => {
+    const g = await signUp('Deniz Kurdu', { guest: true });
+    const ok = await as<{ ok: boolean }>(g, 'select public.is_username_available($1) as ok', [
+      'DENİZ KURDU'.toLocaleLowerCase('tr'),
+    ]);
+    expect(ok[0]!.ok).toBe(true);
+    await as(g, 'select public.set_username($1)', ['DENIZ KURDU']);
+    expect((await profile(g)).username).toBe('DENIZ KURDU');
+  });
+
+  it('çıkış yapan misafir adını bırakır; hesapta bir şey olmaz', async () => {
+    const g = await signUp('Gök Bjorn', { guest: true });
+    await as(g, 'select public.release_guest_name()');
+    expect((await profile(g)).username).toMatch(/^Gök Bjorn\d{5}$/);
+    const again = await signUp('Gök Bjorn', { guest: true });
+    expect((await profile(again)).username).toBe('Gök Bjorn');
+
+    const u = await signUp('Hesaplı Kaptan');
+    await as(u, 'select public.release_guest_name()');
+    expect((await profile(u)).username).toBe('Hesaplı Kaptan');
+  });
+
+  it('migration eski çift adları düzeltir: hesap ya da en eski profil adı korur', async () => {
+    const account = await signUp('Çift Ad');
+    const g1 = await signUp('Misafir Bir', { guest: true });
+    const g2 = await signUp('Misafir Iki', { guest: true });
+    const g3 = await signUp('Misafir Uc', { guest: true });
+    const g4 = await signUp('Misafir Dort', { guest: true });
+    // Eski veritabanı: yalnızca hesap adları benzersizdi, misafirler aynı adı paylaşabiliyordu.
+    await admin('drop index public.profiles_username_unique');
+    await admin(`update public.profiles set username = 'çift ad' where id = any($1::uuid[])`, [
+      [g1.id, g2.id],
+    ]);
+    await admin(`update public.profiles set username = 'İkiz' where id = any($1::uuid[])`, [
+      [g3.id, g4.id],
+    ]);
+    await admin(`update public.profiles set created_at = now() - interval '5 days' where id = $1`, [
+      g4.id,
+    ]);
+
+    await db.exec(read('../migrations/20261206000003_unique_names.sql'));
+
+    expect((await profile(account)).username).toBe('Çift Ad');
+    expect((await profile(g1)).username).toMatch(/^çift ad\d{5}$/);
+    expect((await profile(g2)).username).toMatch(/^çift ad\d{5}$/);
+    expect((await profile(g4)).username).toBe('İkiz');
+    expect((await profile(g3)).username).toMatch(/^İkiz\d{5}$/);
+    const idx = await admin<{ def: string }>(
+      `select indexdef as def from pg_indexes where indexname = 'profiles_username_unique'`,
+    );
+    expect(idx[0]!.def).toMatch(/lower\(username\)/);
+    expect(idx[0]!.def).not.toMatch(/WHERE/i);
+  });
+
+  it('yeni yardımcılar istemciye kapalı; release_guest_name yalnızca girişli', async () => {
+    const rows = await admin<{ name: string; anon: boolean; auth: boolean }>(
+      `select p.proname as name,
+              has_function_privilege('anon', p.oid, 'execute') as anon,
+              has_function_privilege('authenticated', p.oid, 'execute') as auth
+       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'private'
+         and p.proname in ('is_stale_guest', 'username_free', 'free_username', 'claim_username')
+       order by 1`,
+    );
+    expect(rows).toHaveLength(4);
+    for (const r of rows) expect(r, r.name).toMatchObject({ anon: false, auth: false });
+    const rel = await admin<{ anon: boolean }>(
+      `select has_function_privilege('anon', 'public.release_guest_name()', 'execute') as anon`,
+    );
+    expect(rel[0]!.anon).toBe(false);
   });
 });

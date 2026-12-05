@@ -18,6 +18,27 @@ export function normalizeNickname(raw: string): string {
   return raw.trim().replace(/\s+/g, ' ');
 }
 
+/**
+ * Alınmış ad için öneriler: sonuna iki rakam ("Demir Björn" → "Demir Björn42"); 16 karaktere
+ * sığması için gerekirse ad kısaltılır. Her öneri checkNickname'den geçer.
+ */
+export function nicknameSuggestions(
+  raw: string,
+  count = 3,
+  random: () => number = Math.random,
+): string[] {
+  const base = [...normalizeNickname(raw)]
+    .slice(0, NICKNAME_MAX - 2)
+    .join('')
+    .trimEnd();
+  const out: string[] = [];
+  for (let i = 0; i < count * 4 && out.length < count; i++) {
+    const candidate = base + String(10 + Math.floor(random() * 90));
+    if (!checkNickname(candidate) && !out.includes(candidate)) out.push(candidate);
+  }
+  return out;
+}
+
 export function isValidEmail(raw: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(raw.trim());
 }

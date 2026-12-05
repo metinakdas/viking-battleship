@@ -4,7 +4,7 @@ import { MemoryStore } from '../storage';
 import { parseAvatar, randomAvatar, randomNickname } from './identity';
 import { MockAuthService } from './MockAuthService';
 import { AuthError, type Player } from './types';
-import { checkNickname, isValidEmail, normalizeNickname } from './validation';
+import { checkNickname, isValidEmail, nicknameSuggestions, normalizeNickname } from './validation';
 
 function setup(store = new MemoryStore()) {
   let n = 0;
@@ -33,6 +33,22 @@ describe('doğrulama', () => {
     expect(checkNickname('a'.repeat(17))).toBe('too_long');
     expect(checkNickname('<script>')).toBe('invalid_chars');
     expect(normalizeNickname('  Demir   Björn ')).toBe('Demir Björn');
+  });
+
+  it('alınmış ada öneriler: sonuna iki rakam, 16 karaktere sığar, hepsi geçerli', () => {
+    let i = 0;
+    const seq = () => [0.1, 0.5, 0.9][i++ % 3]!;
+    expect(nicknameSuggestions('  Demir   Björn ', 3, seq)).toEqual([
+      'Demir Björn19',
+      'Demir Björn55',
+      'Demir Björn91',
+    ]);
+    const long = nicknameSuggestions('Abcdefghijklmnop');
+    expect(long.length).toBeGreaterThan(0);
+    for (const n of long) {
+      expect(n).toMatch(/^Abcdefghijklmn\d{2}$/);
+      expect(checkNickname(n)).toBeNull();
+    }
   });
 
   it('e-posta', () => {
@@ -84,6 +100,24 @@ describe('MockAuthService: misafir', () => {
 
   it('geçersiz takma ad reddedilir', async () => {
     await expectAuthError(setup().auth.continueAsGuest('x'), 'invalid_nickname');
+  });
+
+  it('kullanımdaki ad (sahte liste ya da hesap) alınamaz; büyük/küçük harf duyarsız', async () => {
+    const { auth } = setup();
+    expect(await auth.isNameAvailable('  barbaros ')).toBe(false);
+    expect(await auth.isNameAvailable('Barbaros Reis')).toBe(true);
+    expect(await auth.isNameAvailable('x')).toBe(false);
+    await expectAuthError(auth.continueAsGuest('KAPTAN'), 'name_taken');
+    await auth.register(ACCOUNT);
+    // Kendi adı engel değil; çıkınca başkası için dolu.
+    expect(await auth.isNameAvailable('ragnar')).toBe(true);
+    await auth.logout();
+    expect(await auth.isNameAvailable('ragnar')).toBe(false);
+    await expectAuthError(auth.continueAsGuest('Ragnar'), 'name_taken');
+    await expectAuthError(
+      auth.register({ ...ACCOUNT, email: 'x@kattegat.no', displayName: 'Amiral' }),
+      'name_taken',
+    );
   });
 });
 

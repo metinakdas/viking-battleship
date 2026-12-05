@@ -46,6 +46,18 @@ function fail(error: { code?: string; message?: string } | null): never {
 }
 
 /**
+ * Kayıt tetikleyicisi (handle_new_user) adı reddedince Supabase Auth ayrıntıyı iletmez; yalnızca
+ * "Database error ..." döner. Bu durumda ad yeniden sorulur (bkz. failSignUp).
+ */
+function isDatabaseError(error: { code?: string; message?: string; status?: number } | null) {
+  return (
+    error?.code === 'unexpected_failure' ||
+    /database error/i.test(error?.message ?? '') ||
+    (error?.status ?? 0) >= 500
+  );
+}
+
+/**
  * Supabase Auth ile kimlik. Kayıtlı kullanıcı e-posta + şifreyle girer; misafir Supabase'in
  * anonim girişini kullanır ve sonradan e-posta/şifre bağlayarak kimliğini (id) koruyarak hesaba
  * yükselir. Profil (ad, avatar, istatistik) profiles tablosundadır; kayıt tetikleyicisi açar.
@@ -83,21 +95,46 @@ export class SupabaseAuthService implements AuthService {
       password: input.password,
       options: { data: { username: displayName, avatar: randomAvatar() } },
     });
-    if (error) fail(error);
+    if (error) await this.failSignUp(error, displayName);
     // E-posta onayı açıksa oturum onay bağlantısına tıklanınca açılır.
     if (!data.session) throw new AuthError('confirm_email');
     return this.requirePlayer(data.session);
   }
 
+  /**
+   * Hızlı oyun: anonim oturum. Ad önce sorulur; ön denetimle giriş arasında başkası alırsa
+   * tetikleyici kaydı reddeder ve yine 'name_taken' döner (profil başka adla açılmaz).
+   */
   async continueAsGuest(nickname: string, avatar?: AvatarId): Promise<Player> {
     if (checkNickname(nickname)) throw new AuthError('invalid_nickname');
+    const username = normalizeNickname(nickname);
+    await this.requireNameAvailable(username);
     const { data, error } = await this.client.auth.signInAnonymously({
-      options: {
-        data: { username: normalizeNickname(nickname), avatar: avatar ?? randomAvatar() },
-      },
+      options: { data: { username, avatar: avatar ?? randomAvatar() } },
     });
-    if (error) fail(error);
+    if (error) await this.failSignUp(error, username);
     return this.requirePlayer(data.session);
+  }
+
+  async isNameAvailable(name: string): Promise<boolean> {
+    if (checkNickname(name)) return false;
+    const { data, error } = await this.client.rpc('is_username_available', {
+      p_username: normalizeNickname(name),
+    });
+    if (error) throw new AuthError(authErrorCode(error));
+    return data === true;
+  }
+
+  /** Kayıt hatası: tetikleyici adı reddettiyse (yarış) 'name_taken', değilse olağan çeviri. */
+  private async failSignUp(
+    error: { code?: string; message?: string; status?: number },
+    username: string,
+  ): Promise<never> {
+    if (isDatabaseError(error)) {
+      const free = await this.isNameAvailable(username).catch(() => true);
+      if (!free) throw new AuthError('name_taken');
+    }
+    fail(error);
   }
 
   /**
@@ -189,6 +226,14 @@ export class SupabaseAuthService implements AuthService {
   }
 
   async logout(): Promise<void> {
+    // Misafir çıkınca anonim kimliğine bir daha giremez: adı bırakılır, yeniden alınabilsin.
+    if (this.current?.isGuest) {
+      try {
+        await this.client.rpc('release_guest_name');
+      } catch {
+        // Ağ hatası: çıkış yine yapılır; ad 24 saat sonra bayat sayılır.
+      }
+    }
     await this.client.auth.signOut();
     this.set(null);
   }

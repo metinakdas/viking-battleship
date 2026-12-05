@@ -3,7 +3,6 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import {
-  AVATAR_FIGURES,
   makeAvatar,
   parseAvatar,
   randomAvatar,
@@ -19,17 +18,12 @@ type QuickPlayState = {
   /** Seçili avatar, "figür:renk". */
   avatar: AvatarId;
   setNickname(nickname: string): void;
-  /** Figürler arasında ileri (+1) / geri (-1); renk korunur. */
-  stepFigure(delta: number): void;
+  /** Avatar penceresinde figür seçimi; renk korunur. */
+  setFigure(figure: AvatarFigure): void;
   setColor(color: AvatarColor): void;
   /** Zar: rastgele figür ve renk (aynısı gelmez). */
   shuffle(): void;
 };
-
-function cycle<T>(items: readonly T[], current: T, delta: number): T {
-  const i = items.indexOf(current);
-  return items[(((i + delta) % items.length) + items.length) % items.length] as T;
-}
 
 /**
  * Hızlı oyun girişinin seçimleri: cihazda saklanır, dil değişince ekran yeniden kurulsa da
@@ -41,10 +35,7 @@ export const useQuickPlayStore = create<QuickPlayState>()(
       nickname: randomNickname(),
       avatar: randomAvatar(),
       setNickname: (nickname) => set({ nickname }),
-      stepFigure: (delta) => {
-        const { figure, color } = parseAvatar(get().avatar);
-        set({ avatar: makeAvatar(cycle<AvatarFigure>(AVATAR_FIGURES, figure, delta), color) });
-      },
+      setFigure: (figure) => set({ avatar: makeAvatar(figure, parseAvatar(get().avatar).color) }),
       setColor: (color) => set({ avatar: makeAvatar(parseAvatar(get().avatar).figure, color) }),
       shuffle: () => {
         const current = get().avatar;

@@ -32,6 +32,7 @@ import {
   MButton,
   MGearButton,
   MInput,
+  MLangButton,
   MPanel,
   MScreen,
   MTitle,
@@ -39,10 +40,17 @@ import {
 } from '../mobile';
 import { A, DIM, hudShadow, titleShadow, themed } from '../theme';
 import { phoneBtn, PhoneFormScroll, phoneLabel, PhoneLabel } from './InfoScreens';
-import { AvatarPicker, LangChips, OrDivider, SOCIAL_LOGIN_SUPPORTED, SocialRow } from './QuickPlay';
+import {
+  AvatarButton,
+  NameSuggestion,
+  OrDivider,
+  SOCIAL_LOGIN_SUPPORTED,
+  SocialRow,
+} from './QuickPlay';
 import type { SocialProvider } from '../quickPlayIcons';
+import { useNameCheck } from '../useNameCheck';
 
-/** play: hızlı oyun (avatar + ad + dil → OYNA); login/register: e-posta ile hesap. */
+/** play: hızlı oyun (avatar + ad → OYNA); login/register: e-posta ile hesap. */
 type Mode = 'play' | 'login' | 'register';
 type Errors = Partial<Record<'name' | 'email' | 'password' | 'form', string>>;
 
@@ -50,8 +58,10 @@ const err = (code: AuthErrorCode) => t(`auth.errors.${code}`).toLocaleUpperCase(
 
 /**
  * Giriş (tasarım §5.1): ortada çift çerçeveli kart, HUD, alt satır. Açılışta hızlı oyun
- * (gartic.io benzeri): üstte avatar seçici, kaptan adı, dil, tek dokunuşla OYNA (anonim oturum)
- * ve sosyal giriş (Google, X, GitHub). E-posta ile giriş/kayıt alttaki bağlantılardan.
+ * (gartic.io benzeri): üstte kalem rozetli avatar (dokununca avatar penceresi), kaptan adı (oyunda
+ * kullanımdaysa uyarı + öneri), tek dokunuşla OYNA (anonim oturum) ve sosyal giriş (Google, X,
+ * GitHub). E-posta ile giriş/kayıt alttaki bağlantılardan; kayıt ve giriş formunda da sosyal giriş
+ * var. Dil, üst köşedeki dil düğmesinden.
  */
 export function LoginScreen({
   initialMode = 'play',
@@ -79,6 +89,8 @@ export function LoginScreen({
   const nickname = useQuickPlayStore((s) => s.nickname);
   const setNickname = useQuickPlayStore((s) => s.setNickname);
   const avatar = useQuickPlayStore((s) => s.avatar);
+  // Ad oyunda başkasında mı: yazarken (300 ms sonra) sorulur, OYNA'da sunucu yeniden denetler.
+  const nameCheck = useNameCheck(nickname, mode === 'play');
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
   const [social, setSocial] = useState<SocialProvider | null>(null);
@@ -105,6 +117,12 @@ export function LoginScreen({
       onSuccess();
     } catch (e) {
       const code: AuthErrorCode | null = e instanceof AuthError ? e.code : null;
+      // Hızlı oyun: ad bu arada alınmış (yarış). Aynı uyarı + öneri; profil başka adla açılmaz.
+      if (mode === 'play' && code === 'name_taken') {
+        setErrors({});
+        nameCheck.markTaken(nickname);
+        return;
+      }
       // Girişte tek alan var (kullanıcı adı ya da e-posta): e-posta hatası oraya.
       if (mode === 'login' && code === 'invalid_email') setErrors({ name: err(code) });
       else if (code === 'invalid_email' || code === 'email_taken') setErrors({ email: err(code) });
@@ -125,6 +143,10 @@ export function LoginScreen({
     setToast(text);
     toastTimer.current = setTimeout(() => setToast(null), 2800);
   };
+
+  const takenText = nameCheck.taken ? t('arcade.login.quick.nameTaken') : undefined;
+  const nameError = errors.name ?? takenText;
+  const suggestion = !errors.name && nameCheck.taken ? nameCheck.suggestion : null;
 
   const play = () => {
     if (busy) return;
@@ -179,6 +201,28 @@ export function LoginScreen({
     mode === 'login' ? t('arcade.login.submit') : t('arcade.login.registerSubmit');
   const goBack = () => (mode !== 'play' ? go('play') : onBack?.());
 
+  // Telefon üst çubuğu: dil ("TR") ve ayarlar; dil girişte de tek dokunuşla değişir.
+  const phoneRight = (
+    <>
+      <MLangButton />
+      <MGearButton />
+    </>
+  );
+  const socialPhone = SOCIAL_LOGIN_SUPPORTED ? (
+    <>
+      <OrDivider phone label={t('arcade.login.quick.orWith')} notice={toast} />
+      <SocialRow phone busy={social} onPick={signInWith} />
+    </>
+  ) : null;
+  // compact: dar kart (dikey tuval ya da e-posta formu); üç düğme yazısıyla sığsın.
+  const socialDesktop = (compact: boolean) =>
+    SOCIAL_LOGIN_SUPPORTED ? (
+      <>
+        <OrDivider phone={false} label={t('arcade.login.quick.orWith')} notice={toast} />
+        <SocialRow phone={false} compact={compact} busy={social} onPick={signInWith} />
+      </>
+    ) : null;
+
   // Telefon: tuval yok; tek kart, gerçek css px. Klavye açılınca yerleşim küçülmez (MScreen),
   // alanlar kendiliğinden odaklanmaz (ekran klavyesi misafir düğmesini örtmesin).
   if (phone && mode === 'play') {
@@ -186,14 +230,16 @@ export function LoginScreen({
       <MScreen
         titleNode={<MBrand />}
         onBack={onBack}
-        right={<MGearButton />}
+        right={phoneRight}
         dim={DIM.login}
         scroll={false}
         bleed
       >
         <PhoneFormScroll>
           <MPanel style={ps.card}>
-            <AvatarPicker phone />
+            <View style={ps.avatarWrap}>
+              <AvatarButton phone size={128} />
+            </View>
             <PhoneField
               label={t('arcade.login.captainName')}
               value={nickname}
@@ -201,11 +247,11 @@ export function LoginScreen({
               maxLength={16}
               autoCorrect={false}
               autoComplete="off"
-              error={errors.name}
+              error={nameError}
               returnKeyType="go"
               onSubmitEditing={play}
             />
-            <LangChips phone />
+            {suggestion ? <NameSuggestion phone name={suggestion} onPick={setNickname} /> : null}
             {errors.form ? (
               <Txt size={M.vt.body} color={A.red} align="center" role="alert">
                 {errors.form}
@@ -218,12 +264,7 @@ export function LoginScreen({
               aria-busy={busy}
               style={ps.playBtn}
             />
-            {SOCIAL_LOGIN_SUPPORTED ? (
-              <>
-                <OrDivider phone label={t('arcade.login.quick.orWith')} notice={toast} />
-                <SocialRow phone busy={social} onPick={signInWith} />
-              </>
-            ) : null}
+            {socialPhone}
             <PhoneLink
               label={t('arcade.login.quick.haveAccount')}
               color={A.cyan}
@@ -249,7 +290,7 @@ export function LoginScreen({
       <MScreen
         titleNode={<MBrand />}
         onBack={goBack}
-        right={<MGearButton />}
+        right={phoneRight}
         dim={DIM.login}
         scroll={false}
         bleed
@@ -322,15 +363,19 @@ export function LoginScreen({
               disabled={busy}
             />
 
+            {socialPhone}
+
             {mode === 'login' ? (
               <>
-                <View style={ps.orRow} aria-hidden>
-                  <View style={ps.orLine} />
-                  <Txt size={M.vt.body} lh={1} color={A.muted}>
-                    {t('arcade.login.or')}
-                  </Txt>
-                  <View style={ps.orLine} />
-                </View>
+                {socialPhone ? null : (
+                  <View style={ps.orRow} aria-hidden>
+                    <View style={ps.orLine} />
+                    <Txt size={M.vt.body} lh={1} color={A.muted}>
+                      {t('arcade.login.or')}
+                    </Txt>
+                    <View style={ps.orLine} />
+                  </View>
+                )}
                 <MButton
                   variant="secondary"
                   accessibilityLabel={t('arcade.login.guest')}
@@ -421,7 +466,7 @@ export function LoginScreen({
             style={[styles.card, portrait ? styles.quickCardP : styles.quickCard]}
           >
             <View style={portrait ? styles.quickTopP : styles.quickLeft}>
-              <AvatarPicker phone={false} />
+              <AvatarButton phone={false} size={portrait ? 192 : 256} />
             </View>
             <View style={styles.quickRight}>
               {portrait ? null : (
@@ -455,12 +500,14 @@ export function LoginScreen({
                   maxLength={16}
                   autoCorrect={false}
                   autoComplete="off"
-                  error={errors.name}
+                  error={nameError}
                   returnKeyType="go"
                   onSubmitEditing={play}
                 />
+                {suggestion ? (
+                  <NameSuggestion phone={false} name={suggestion} onPick={setNickname} />
+                ) : null}
               </View>
-              <LangChips phone={false} />
               {errors.form ? (
                 <Txt size={30} color={A.red} align="center" role="alert">
                   {errors.form}
@@ -473,12 +520,7 @@ export function LoginScreen({
                 aria-busy={busy}
                 style={[styles.stretch, styles.playBtn]}
               />
-              {SOCIAL_LOGIN_SUPPORTED ? (
-                <>
-                  <OrDivider phone={false} label={t('arcade.login.quick.orWith')} notice={toast} />
-                  <SocialRow phone={false} compact={portrait} busy={social} onPick={signInWith} />
-                </>
-              ) : null}
+              {socialDesktop(portrait)}
               <View style={styles.links}>
                 <TextLink
                   label={t('arcade.login.quick.haveAccount')}
@@ -502,8 +544,20 @@ export function LoginScreen({
   return (
     <Stage dim={DIM.login} onShipHit={(p) => setShipScore((v) => v + p)}>
       <View style={styles.center} pointerEvents="box-none">
-        <Frame color={A.text} shadow={18} style={styles.card}>
-          <PixelArtView art="emblem" width={112} height={98} />
+        {/* Sosyal giriş satırıyla kart genişler ve sıkışır: yatay tuvalde (1080) HUD'a değmesin. */}
+        <Frame
+          color={A.text}
+          shadow={18}
+          style={[
+            styles.card,
+            SOCIAL_LOGIN_SUPPORTED && (portrait ? styles.formCardSocialP : styles.formCardSocial),
+          ]}
+        >
+          {SOCIAL_LOGIN_SUPPORTED && !portrait ? (
+            <PixelArtView art="emblem" width={80} height={70} />
+          ) : (
+            <PixelArtView art="emblem" width={112} height={98} />
+          )}
           <View style={styles.titleBlock}>
             <Txt
               font="press"
@@ -584,16 +638,20 @@ export function LoginScreen({
             style={styles.stretch}
           />
 
+          {socialDesktop(true)}
+
           {/* Hesabı olmayan için en kısa yol: misafir. Girişin hemen altında, tam genişlik ve dikkat çekici. */}
           {mode === 'login' ? (
             <>
-              <View style={styles.orRow} aria-hidden>
-                <View style={styles.orLine} />
-                <Txt size={28} color={A.muted}>
-                  {t('arcade.login.or')}
-                </Txt>
-                <View style={styles.orLine} />
-              </View>
+              {SOCIAL_LOGIN_SUPPORTED ? null : (
+                <View style={styles.orRow} aria-hidden>
+                  <View style={styles.orLine} />
+                  <Txt size={28} color={A.muted}>
+                    {t('arcade.login.or')}
+                  </Txt>
+                  <View style={styles.orLine} />
+                </View>
+              )}
               <PxButton
                 variant="secondary"
                 accessibilityLabel={t('arcade.login.guest')}
@@ -670,6 +728,8 @@ const styles = themed(() =>
       backdropFilter: 'blur(4px)',
     } as object,
     centerP: { padding: 20, paddingTop: 120 },
+    formCardSocial: { width: 760, gap: 18 },
+    formCardSocialP: { width: 680 },
     quickCard: { width: 1240, flexDirection: 'row', alignItems: 'center', gap: 56 },
     quickCardP: { width: 680, padding: 36, gap: 22 },
     quickLeft: { width: 420, alignItems: 'center', gap: 28 },
@@ -736,6 +796,8 @@ function PhoneLink({
 const ps = themed(() =>
   StyleSheet.create({
     card: { gap: 14, paddingVertical: 20 },
+    // Kalem rozeti avatarın dışına taşar: altta biraz boşluk.
+    avatarWrap: { alignItems: 'center', paddingTop: 4, paddingBottom: 10 },
     head: { alignItems: 'center', gap: 10, paddingBottom: 4 },
     field: { gap: 6 },
     orRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },

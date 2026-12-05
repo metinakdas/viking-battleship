@@ -71,7 +71,16 @@ export interface AuthService {
   /** Kullanıcı adı ya da e-posta + şifre. */
   login(identifier: string, password: string): Promise<Player>;
   register(input: RegisterInput): Promise<Player>;
+  /**
+   * Hızlı oyun: misafir oturumu. Ad oyunda başka biri (hesap ya da etkin misafir) tarafından
+   * kullanılıyorsa 'name_taken' fırlatır; ad hiçbir zaman sessizce değiştirilmez.
+   */
   continueAsGuest(nickname: string, avatar?: AvatarId): Promise<Player>;
+  /**
+   * Ad şu an alınabilir mi (büyük/küçük harf duyarsız; çağıranın kendi adı sayılmaz)? Yazarken
+   * ön denetim içindir; asıl karar girişte sunucudadır. Ağ hatasında fırlatır.
+   */
+  isNameAvailable(name: string): Promise<boolean>;
   /**
    * Sosyal giriş: sayfa sağlayıcıya yönlenir, dönüşte /auth/callback oturumu tamamlar ve
    * returnPath'e gider. Yalnızca gerçek sunucuda ve web'de; yoksa arayüz düğmeleri kapatır.

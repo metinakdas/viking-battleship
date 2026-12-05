@@ -31,6 +31,12 @@ type StoredAccount = {
 };
 
 type Accounts = Record<string, StoredAccount>;
+
+/**
+ * Sahte modda "oyunda başkası kullanıyor" denetimini denemek için hep dolu sayılan adlar
+ * (büyük/küçük harf duyarsız). Gerçek sunucuda bu karar is_username_available'dadır.
+ */
+export const MOCK_TAKEN_NAMES = ['Kaptan', 'Amiral', 'Barbaros', 'Admin', 'Test Kaptan'] as const;
 type Session = { player: Player; email: string | null };
 
 export type MockAuthOptions = {
@@ -87,6 +93,7 @@ export class MockAuthService implements AuthService {
   async continueAsGuest(nickname: string, avatar?: AvatarId): Promise<Player> {
     await this.delay();
     if (checkNickname(nickname)) throw new AuthError('invalid_nickname');
+    if (await this.nameInUse(nickname)) throw new AuthError('name_taken');
     let guestId = await this.store.getItem(KEYS.guestId);
     if (!guestId) {
       guestId = this.idFactory('guest');
@@ -100,6 +107,11 @@ export class MockAuthService implements AuthService {
     };
     await this.setSession({ player, email: null });
     return player;
+  }
+
+  async isNameAvailable(name: string): Promise<boolean> {
+    if (this.latencyMs > 0) await new Promise((r) => setTimeout(r, Math.min(this.latencyMs, 150)));
+    return !checkNickname(name) && !(await this.nameInUse(name));
   }
 
   async upgradeGuestToAccount(input: RegisterInput): Promise<Player> {
@@ -141,13 +153,8 @@ export class MockAuthService implements AuthService {
 
     const accounts = await this.accounts();
     if (accounts[email]) throw new AuthError('email_taken');
-    // Kullanıcı adıyla giriş yapılabildiği için ad da benzersiz olmalı (misafirin kendi adı hariç).
-    const wanted = normalizeNickname(input.displayName).toLocaleLowerCase('tr');
-    if (
-      Object.values(accounts).some((a) => a.player.displayName.toLocaleLowerCase('tr') === wanted)
-    ) {
-      throw new AuthError('name_taken');
-    }
+    // Ad oyunda benzersiz (kullanıcı adıyla da giriş yapılabilir).
+    if (await this.nameInUse(input.displayName, false)) throw new AuthError('name_taken');
 
     const player: Player = {
       id,
@@ -166,6 +173,19 @@ export class MockAuthService implements AuthService {
     };
     await writeJson(this.store, KEYS.accounts, accounts);
     return player;
+  }
+
+  /**
+   * Ad başka birinde mi: sabit dolu adlar ya da bir hesap. exceptSelf: oturumdaki kişinin kendi
+   * adı sayılmaz (yeni hesap açarken sayılır: aynı ad iki hesapta olamaz).
+   */
+  private async nameInUse(name: string, exceptSelf = true): Promise<boolean> {
+    const wanted = normalizeNickname(name).toLocaleLowerCase('tr');
+    if (MOCK_TAKEN_NAMES.some((n) => n.toLocaleLowerCase('tr') === wanted)) return true;
+    const self = exceptSelf ? (await readJson<Session>(this.store, KEYS.session))?.player.id : null;
+    return Object.values(await this.accounts()).some(
+      (a) => a.player.id !== self && a.player.displayName.toLocaleLowerCase('tr') === wanted,
+    );
   }
 
   private async accounts(): Promise<Accounts> {

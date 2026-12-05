@@ -1,21 +1,30 @@
-import { useState } from 'react';
-import { PanResponder, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 
-import { isRtl, LOCALES, t } from '@/i18n';
-import { AVATAR_COLORS, parseAvatar } from '@/services/auth/identity';
+import { t } from '@/i18n';
+import { AVATAR_COLORS, AVATAR_FIGURES, makeAvatar, parseAvatar } from '@/services/auth/identity';
 import { useQuickPlayStore } from '@/store/quickPlayStore';
-import { useLocale, useSettingsStore } from '@/store/settingsStore';
 
 import { AVATAR_TINTS } from '../avatarArt';
-import { hoverable, Txt } from '../kit';
-import { M, mPress } from '../mobile';
+import { PxModal } from '../chrome';
+import { hoverable, PxButton, Txt, useLayout, useStageModal } from '../kit';
+import { M, MButton, mirrorArrows, mPress, Sheet } from '../mobile';
 import { PixelAvatar } from '../PixelAvatar';
-import { ArrowIcon, DiceIcon, SocialIcon, type SocialProvider } from '../quickPlayIcons';
+import { DiceIcon, PencilIcon, SocialIcon, type SocialProvider } from '../quickPlayIcons';
 import { A, themed, titleShadow } from '../theme';
+import { isTypingTarget, useScreenKeys } from '../useScreenKeys';
 
 /**
- * Hızlı oyun girişinin parçaları (gartic.io benzeri): avatar seçici, dil düğmeleri ve sosyal
- * giriş satırı. Masaüstü tuval pikseli (phone=false) ve telefon css pikseli (phone=true) aynı
+ * Hızlı oyun girişinin parçaları (gartic.io benzeri): kalem rozetli avatar ve avatar penceresi,
+ * ad önerisi ve sosyal giriş satırı. Masaüstü tuval pikseli (phone=false) ve telefon css pikseli (phone=true) aynı
  * bileşenle; yalnızca ölçüler değişir. Seçimler useQuickPlayStore'da (cihazda saklanır).
  */
 
@@ -37,90 +46,188 @@ export function avatarLabel(avatar: string): string {
   );
 }
 
-/* ───────────── Avatar seçici ───────────── */
+/* ───────────── Avatar düğmesi (kalem rozetli) ───────────── */
 
-export function AvatarPicker({ phone }: { phone: boolean }) {
+/**
+ * Kartın üstündeki büyük avatar (gartic.io gibi): köşesinde kalem rozeti. Dokununca (Enter/Space)
+ * avatar penceresi açılır: masaüstünde tuvalin ortasında piksel pencere, telefonda alttan pencere.
+ * Pencere yalnızca açılınca kurulur (girişte ek iş yok).
+ */
+export function AvatarButton({ phone, size }: { phone: boolean; size: number }) {
   const avatar = useQuickPlayStore((s) => s.avatar);
-  const stepFigure = useQuickPlayStore((s) => s.stepFigure);
-  const shuffle = useQuickPlayStore((s) => s.shuffle);
-  const setColor = useQuickPlayStore((s) => s.setColor);
-  const { figure, color } = parseAvatar(avatar);
-  // Telefonda satırlar sağdan sola aynalanır (dirProps): oklar her zaman dışa baksın.
-  const mirrored = phone && isRtl();
-  // Telefon: avatarı sağa/sola kaydırınca figür değişir (oklar da çalışır).
-  const [swipe] = useState(() =>
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy),
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderRelease: (_, g) => {
-        if (Math.abs(g.dx) < 28) return;
-        const forward = isRtl() ? g.dx > 0 : g.dx < 0;
-        useQuickPlayStore.getState().stepFigure(forward ? 1 : -1);
-      },
-    }),
-  );
+  const showModal = useStageModal();
+  const [sheet, setSheet] = useState(false);
+  const button = useRef<View>(null);
   const s = phone ? ps : ds;
-  const avatarSize = phone ? 128 : 224;
-  const arrowSize = phone ? 18 : 28;
+  const closeModal = () => {
+    showModal(null);
+    // Klavye kullanıcısı kaldığı yere dönsün.
+    button.current?.focus?.();
+  };
+  const open = () => (phone ? setSheet(true) : showModal(<AvatarModal onClose={closeModal} />));
   return (
-    <View style={s.picker}>
-      <View style={s.row}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('arcade.login.quick.prev')}
-          onPress={() => stepFigure(-1)}
-          style={phone ? pressStyle(s.arrow) : hoverable(s.arrow)}
-        >
-          <ArrowIcon dir={mirrored ? 'right' : 'left'} color={A.yellow} size={arrowSize} />
-        </Pressable>
-        <View
-          style={s.frame}
-          accessibilityRole="image"
-          accessibilityLabel={t('arcade.login.quick.avatar') + ': ' + avatarLabel(avatar)}
-          {...(phone ? swipe.panHandlers : null)}
-        >
-          <PixelAvatar avatar={avatar} size={avatarSize} />
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('arcade.login.quick.next')}
-          onPress={() => stepFigure(1)}
-          style={phone ? pressStyle(s.arrow) : hoverable(s.arrow)}
-        >
-          <ArrowIcon dir={mirrored ? 'left' : 'right'} color={A.yellow} size={arrowSize} />
-        </Pressable>
-      </View>
-      <Txt
-        {...(phone ? mPress(M.press.label) : { font: 'press' as const, size: 24 })}
-        align="center"
-        color={A.yellow}
-        shadow={titleShadow(phone ? 1 : 2).textShadow}
-        numberOfLines={1}
-        accessibilityLiveRegion="polite"
+    <>
+      <Pressable
+        ref={button}
+        accessibilityRole="button"
+        accessibilityLabel={t('arcade.login.quick.editAvatar') + ': ' + avatarLabel(avatar)}
+        onPress={open}
+        style={phone ? pressStyle(s.avatarBtn) : hoverable(s.avatarBtn)}
       >
-        {t(`arcade.login.quick.figures.${figure}`)}
-      </Txt>
-      <View style={s.swatches}>
-        <View style={s.swatchRow} role="radiogroup" aria-label={t('arcade.login.quick.color')}>
-          {AVATAR_COLORS.map((c) => {
-            const on = c === color;
-            return (
-              <Pressable
-                key={c}
-                role="radio"
-                aria-checked={on}
-                accessibilityLabel={t(`arcade.login.quick.colors.${c}`)}
-                onPress={() => setColor(c)}
-                style={({ pressed }) => [
-                  s.swatch,
-                  { backgroundColor: AVATAR_TINTS[c][0] },
-                  on && s.swatchOn,
-                  pressed && s.pressed,
-                ]}
-              />
-            );
-          })}
+        <View style={s.frame}>
+          <PixelAvatar avatar={avatar} size={size} />
         </View>
+        <View style={s.badge} aria-hidden>
+          <PencilIcon size={phone ? 22 : 40} />
+        </View>
+      </Pressable>
+      {sheet ? <AvatarSheet onClose={() => setSheet(false)} /> : null}
+    </>
+  );
+}
+
+const pressStyle =
+  (base: StyleProp<ViewStyle>) =>
+  ({ pressed }: { pressed: boolean }) => [base, pressed && ps.pressed];
+
+/** Masaüstü avatar penceresi: Esc kapatır, oklar ızgarada gezer (seçim hemen uygulanır). */
+function AvatarModal({ onClose }: { onClose: () => void }) {
+  const { portrait } = useLayout();
+  const cols = portrait ? 4 : 6;
+  const cells = useRef<(View | null)[]>([]);
+  const setFigure = useQuickPlayStore((st) => st.setFigure);
+
+  // Açılınca seçili avatara odaklan (klavyeyle hemen gezilebilsin).
+  useEffect(() => {
+    const { figure } = parseAvatar(useQuickPlayStore.getState().avatar);
+    cells.current[AVATAR_FIGURES.indexOf(figure)]?.focus?.();
+  }, []);
+
+  useScreenKeys((e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      onClose();
+      return;
+    }
+    if (isTypingTarget(e)) return;
+    const target = e.target as HTMLElement | null;
+    // Radyo düğmelerinde Space de seçsin (tarayıcıda yalnızca Enter tetikliyor).
+    if (e.key === ' ' && target?.getAttribute?.('role') === 'radio') {
+      e.preventDefault();
+      target.click();
+      return;
+    }
+    const step = ARROW_STEP[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const n = AVATAR_FIGURES.length;
+    const { figure } = parseAvatar(useQuickPlayStore.getState().avatar);
+    const next =
+      (AVATAR_FIGURES.indexOf(figure) +
+        (step === 'up' ? -cols : step === 'down' ? cols : step) +
+        n) %
+      n;
+    setFigure(AVATAR_FIGURES[next]!);
+    cells.current[next]?.focus?.();
+  });
+
+  return (
+    <PxModal title={t('arcade.login.quick.pickAvatar')} onClose={onClose} width={1040}>
+      <AvatarChooser
+        phone={false}
+        cols={cols}
+        cell={portrait ? 112 : 128}
+        cellRef={(i, el) => {
+          cells.current[i] = el;
+        }}
+      />
+      <PxButton label={t('arcade.login.quick.done')} size={28} onPress={onClose} />
+    </PxModal>
+  );
+}
+
+const ARROW_STEP: Record<string, -1 | 1 | 'up' | 'down' | undefined> = {
+  ArrowLeft: -1,
+  ArrowRight: 1,
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+};
+
+/** Telefon avatar penceresi: alttan açılır; ✕, arka plan, geri tuşu ya da TAMAM kapatır. */
+function AvatarSheet({ onClose }: { onClose: () => void }) {
+  const { width } = useWindowDimensions();
+  return (
+    <Sheet
+      title={t('arcade.login.quick.pickAvatar')}
+      onClose={onClose}
+      footer={<MButton label={t('arcade.login.quick.done')} onPress={onClose} />}
+    >
+      <AvatarChooser phone cols={4} cell={width >= 360 ? 64 : 48} />
+    </Sheet>
+  );
+}
+
+/**
+ * Pencerenin içi: 12 figür (seçili renkte) ızgarası, seçili figürün adı + zar, renk satırı.
+ * Dokunulan figür/renk hemen seçilir (sarı çerçeve); seçim cihazda saklanır.
+ */
+function AvatarChooser({
+  phone,
+  cols,
+  cell,
+  cellRef,
+}: {
+  phone: boolean;
+  cols: number;
+  /** Avatar kenarı (px). */
+  cell: number;
+  cellRef?: (index: number, el: View | null) => void;
+}) {
+  const avatar = useQuickPlayStore((st) => st.avatar);
+  const setFigure = useQuickPlayStore((st) => st.setFigure);
+  const setColor = useQuickPlayStore((st) => st.setColor);
+  const shuffle = useQuickPlayStore((st) => st.shuffle);
+  const { figure, color } = parseAvatar(avatar);
+  const s = phone ? ps : ds;
+  const gap = phone ? 8 : 16;
+  const box = cell + 2 * (phone ? M.border : 6);
+  return (
+    <View style={s.chooser}>
+      <View
+        style={[s.grid, { width: cols * box + (cols - 1) * gap, gap }]}
+        role="radiogroup"
+        aria-label={t('arcade.login.quick.avatar')}
+      >
+        {AVATAR_FIGURES.map((f, i) => {
+          const on = f === figure;
+          return (
+            <Pressable
+              key={f}
+              ref={cellRef ? (el) => cellRef(i, el) : undefined}
+              role="radio"
+              aria-checked={on}
+              accessibilityLabel={t(`arcade.login.quick.figures.${f}`)}
+              onPress={() => setFigure(f)}
+              style={
+                phone ? pressStyle([s.cell, on && s.cellOn]) : hoverable([s.cell, on && s.cellOn])
+              }
+            >
+              <PixelAvatar avatar={makeAvatar(f, color)} size={cell} />
+            </Pressable>
+          );
+        })}
+      </View>
+      <View style={s.nameRow}>
+        <Txt
+          {...(phone ? mPress(M.press.label) : { font: 'press' as const, size: 24 })}
+          color={A.yellow}
+          shadow={titleShadow(phone ? 1 : 2).textShadow}
+          numberOfLines={1}
+          accessibilityLiveRegion="polite"
+          style={s.nameText}
+        >
+          {avatarLabel(avatar)}
+        </Txt>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('arcade.login.quick.random')}
@@ -130,45 +237,65 @@ export function AvatarPicker({ phone }: { phone: boolean }) {
           <DiceIcon size={phone ? 22 : 34} />
         </Pressable>
       </View>
+      <View style={s.swatchRow} role="radiogroup" aria-label={t('arcade.login.quick.color')}>
+        {AVATAR_COLORS.map((c) => {
+          const on = c === color;
+          return (
+            <Pressable
+              key={c}
+              role="radio"
+              aria-checked={on}
+              accessibilityLabel={t(`arcade.login.quick.colors.${c}`)}
+              onPress={() => setColor(c)}
+              style={({ pressed }) => [
+                s.swatch,
+                { backgroundColor: AVATAR_TINTS[c][0] },
+                on && s.swatchOn,
+                pressed && s.pressed,
+              ]}
+            />
+          );
+        })}
+      </View>
     </View>
   );
 }
 
-const pressStyle =
-  (base: object) =>
-  ({ pressed }: { pressed: boolean }) => [base, pressed && ps.pressed];
+/* ───────────── Ad önerisi ───────────── */
 
-/* ───────────── Dil düğmeleri ───────────── */
-
-/** Altı dil yan yana; dokununca arayüz hemen o dile geçer (ayarlar deposu, kalıcı). */
-export function LangChips({ phone }: { phone: boolean }) {
-  const current = useLocale();
-  const setLocale = useSettingsStore((s) => s.setLocale);
+/** "Bu isim kullanımda" altında boşta bir ad: dokununca alana yazılır. */
+export function NameSuggestion({
+  phone,
+  name,
+  onPick,
+}: {
+  phone: boolean;
+  name: string;
+  onPick: (name: string) => void;
+}) {
   const s = phone ? ps : ds;
   return (
-    <View style={s.langRow} role="radiogroup" aria-label={t('arcade.login.quick.language')}>
-      {LOCALES.map((l) => {
-        const on = l.id === current;
-        return (
-          <Pressable
-            key={l.id}
-            role="radio"
-            aria-checked={on}
-            accessibilityLabel={l.name}
-            onPress={() => {
-              if (!on) setLocale(l.id);
-            }}
-            style={
-              phone ? pressStyle([s.lang, on && s.langOn]) : hoverable([s.lang, on && s.langOn])
-            }
-          >
-            <Txt font="press" size={phone ? M.press.label : 24} lh={1} color={on ? A.ink : A.text}>
-              {l.id.toUpperCase()}
-            </Txt>
-          </Pressable>
-        );
-      })}
-    </View>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t('arcade.login.quick.useSuggestion', { name })}
+      onPress={() => onPick(name)}
+      style={phone ? pressStyle(s.suggest) : hoverable(s.suggest)}
+    >
+      {/* Tek paragraf: sağdan sola dillerde de "ÖNERİ: ad ▸" sırası tarayıcının yön kuralıyla doğru. */}
+      <Txt
+        size={phone ? M.vt.body : 28}
+        lh={1.2}
+        color={A.muted}
+        numberOfLines={1}
+        style={s.suggestName}
+      >
+        {t('arcade.login.quick.suggestion') + ' '}
+        <Txt size={phone ? M.vt.big : 32} lh={1.2} color={A.cyan}>
+          {name}
+        </Txt>
+        {' ' + mirrorArrows('▸')}
+      </Txt>
+    </Pressable>
   );
 }
 
@@ -248,26 +375,37 @@ export function OrDivider({
 
 const ds = themed(() =>
   StyleSheet.create({
-    picker: { alignItems: 'center', gap: 18 },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 20 },
-    arrow: {
-      width: 72,
-      height: 96,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: A.panelSolid,
-      borderWidth: 4,
-      borderColor: A.line,
-      boxShadow: `6px 6px 0px ${A.bgDeep}`,
-    } as object,
+    avatarBtn: { alignSelf: 'center' },
     frame: {
       borderWidth: 6,
       borderColor: A.yellow,
       boxShadow: `0px 0px 0px 6px ${A.frameOuter}, 10px 10px 0px 6px ${A.bgDeep}`,
     } as object,
-    swatches: { flexDirection: 'row', alignItems: 'center', gap: 20 },
-    swatchRow: { flexDirection: 'row', gap: 10 },
-    swatch: { width: 40, height: 40, borderWidth: 4, borderColor: A.bgDeep },
+    badge: {
+      position: 'absolute',
+      right: -22,
+      bottom: -22,
+      width: 72,
+      height: 72,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: A.panelSolid,
+      borderWidth: 4,
+      borderColor: A.yellow,
+      boxShadow: `5px 5px 0px ${A.bgDeep}`,
+    } as object,
+    chooser: { alignItems: 'center', gap: 22 },
+    grid: { flexDirection: 'row', flexWrap: 'wrap' },
+    cell: { borderWidth: 6, borderColor: A.line, backgroundColor: A.bgDeep },
+    cellOn: {
+      borderColor: A.yellow,
+      transform: [{ translateY: -4 }],
+      boxShadow: `0px 0px 0px 4px ${A.frameOuter}, 6px 6px 0px 4px ${A.bgDeep}`,
+    } as object,
+    nameRow: { flexDirection: 'row', alignItems: 'center', gap: 20, alignSelf: 'stretch' },
+    nameText: { flex: 1 },
+    swatchRow: { flexDirection: 'row', gap: 14, alignSelf: 'stretch' },
+    swatch: { flex: 1, height: 56, borderWidth: 4, borderColor: A.bgDeep },
     swatchOn: {
       borderColor: A.yellow,
       transform: [{ translateY: -4 }],
@@ -284,17 +422,19 @@ const ds = themed(() =>
       boxShadow: `5px 5px 0px ${A.bgDeep}`,
     } as object,
     pressed: { opacity: 0.7 },
-    langRow: { flexDirection: 'row', gap: 10, alignSelf: 'stretch' },
-    lang: {
-      flex: 1,
-      height: 60,
+    suggest: {
+      flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: A.input,
+      gap: 12,
+      alignSelf: 'flex-start',
+      maxWidth: '100%',
+      paddingVertical: 8,
+      paddingHorizontal: 14,
       borderWidth: 4,
-      borderColor: A.line,
-    },
-    langOn: { backgroundColor: A.yellow, borderColor: A.yellowHi },
+      borderColor: A.cyan,
+      backgroundColor: A.input,
+    } as object,
+    suggestName: { flexShrink: 1 },
     socialRow: { flexDirection: 'row', gap: 14, alignSelf: 'stretch' },
     social: {
       flex: 1,
@@ -317,36 +457,45 @@ const ds = themed(() =>
 
 const ps = themed(() =>
   StyleSheet.create({
-    picker: { alignItems: 'center', gap: 10 },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-    arrow: {
-      width: M.hit,
-      height: 72,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: A.panelSolid,
-      borderWidth: M.border,
-      borderColor: A.line,
-      boxShadow: `3px 3px 0px ${A.bgDeep}`,
-    } as object,
+    avatarBtn: { alignSelf: 'center', minWidth: M.touch, minHeight: M.touch },
     frame: {
       borderWidth: M.border,
       borderColor: A.yellow,
       boxShadow: `0px 0px 0px 3px ${A.frameOuter}, 5px 5px 0px 3px ${A.bgDeep}`,
-      // Kaydırma hareketi tarayıcı kaydırmasına gitmesin (yatay); dikey sayfa kaydırması serbest.
-      touchAction: 'pan-y',
     } as object,
-    swatches: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-    swatchRow: { flexDirection: 'row', gap: 6 },
-    swatch: { width: 32, height: 32, borderWidth: M.border, borderColor: A.bgDeep },
+    badge: {
+      position: 'absolute',
+      right: -12,
+      bottom: -12,
+      width: 38,
+      height: 38,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: A.panelSolid,
+      borderWidth: M.border,
+      borderColor: A.yellow,
+      boxShadow: `3px 3px 0px ${A.bgDeep}`,
+    } as object,
+    chooser: { alignItems: 'center', gap: 14 },
+    grid: { flexDirection: 'row', flexWrap: 'wrap' },
+    cell: { borderWidth: M.border, borderColor: A.line, backgroundColor: A.bgDeep },
+    cellOn: {
+      borderColor: A.yellow,
+      transform: [{ translateY: -2 }],
+      boxShadow: `0px 0px 0px 2px ${A.frameOuter}, 3px 3px 0px 2px ${A.bgDeep}`,
+    } as object,
+    nameRow: { flexDirection: 'row', alignItems: 'center', gap: 12, alignSelf: 'stretch' },
+    nameText: { flex: 1 },
+    swatchRow: { flexDirection: 'row', gap: 8, alignSelf: 'center' },
+    swatch: { width: M.touch, height: M.touch, borderWidth: M.border, borderColor: A.bgDeep },
     swatchOn: {
       borderColor: A.yellow,
       transform: [{ translateY: -3 }],
       boxShadow: `0px 3px 0px ${A.bgDeep}`,
     } as object,
     dice: {
-      width: 44,
-      height: 44,
+      width: M.touch,
+      height: M.touch,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: A.panelSolid,
@@ -355,17 +504,19 @@ const ps = themed(() =>
       boxShadow: `3px 3px 0px ${A.bgDeep}`,
     } as object,
     pressed: { opacity: 0.7, transform: [{ translateY: 1 }] },
-    langRow: { flexDirection: 'row', gap: 6 },
-    lang: {
-      flex: 1,
-      height: M.touch,
+    suggest: {
+      flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: A.input,
+      gap: 8,
+      alignSelf: 'flex-start',
+      maxWidth: '100%',
+      minHeight: M.touch,
+      paddingHorizontal: 10,
       borderWidth: M.border,
-      borderColor: A.line,
-    },
-    langOn: { backgroundColor: A.yellow, borderColor: A.yellowHi },
+      borderColor: A.cyan,
+      backgroundColor: A.input,
+    } as object,
+    suggestName: { flexShrink: 1 },
     socialRow: { flexDirection: 'row', gap: 8 },
     social: {
       flex: 1,
