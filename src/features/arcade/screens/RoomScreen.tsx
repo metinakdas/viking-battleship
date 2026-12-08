@@ -49,16 +49,19 @@ export function RoomScreen({ room, me, onLeave }: { room: Room; me: Player; onLe
   const allReady = room.players.length === 2 && room.players.every((p) => p.ready);
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
 
-  const act = (fn: () => void) => {
-    try {
-      fn();
-      setNotice(null);
-    } catch (e) {
-      setNotice({
-        text: up(e instanceof RoomError ? t(`room.errors.${e.code}`) : t('auth.errors.unknown')),
-        error: true,
-      });
-    }
+  // Sunucudaki odada işlemler ağ üzerinden yanıtlanır; hata yine aynı yerde gösterilir.
+  const act = (fn: () => unknown) => {
+    void (async () => {
+      try {
+        await fn();
+        setNotice(null);
+      } catch (e) {
+        setNotice({
+          text: up(e instanceof RoomError ? t(`room.errors.${e.code}`) : t('auth.errors.unknown')),
+          error: true,
+        });
+      }
+    })();
   };
   const patch = (p: Partial<GameSettings>) =>
     act(() => services.rooms.updateSettings(room.code, me.id, p));

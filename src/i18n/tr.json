@@ -80,7 +80,8 @@
       "not_host": "Bunu yalnızca kurucu yapabilir.",
       "not_in_room": "Bu odada değilsin.",
       "not_ready": "İki taraf da hazır olmalı.",
-      "invalid_settings": "Geçersiz ayar."
+      "invalid_settings": "Geçersiz ayar.",
+      "rate_limited": "Çok fazla deneme. Biraz bekleyip tekrar dene."
     }
   },
   "chat": {

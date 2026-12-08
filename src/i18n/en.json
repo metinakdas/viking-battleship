@@ -80,7 +80,8 @@
       "not_host": "Only the host can do that.",
       "not_in_room": "You are not in this room.",
       "not_ready": "Both sides must be ready.",
-      "invalid_settings": "Invalid setting."
+      "invalid_settings": "Invalid setting.",
+      "rate_limited": "Too many attempts. Wait a moment and try again."
     }
   },
   "chat": {

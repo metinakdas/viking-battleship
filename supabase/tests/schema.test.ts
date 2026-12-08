@@ -728,6 +728,138 @@ describe('realtime kanal yetkisi', () => {
   });
 });
 
+describe('oda kodu', () => {
+  type RoomJson = {
+    code: string;
+    hostId: string;
+    status: string;
+    gameId: string | null;
+    settings: { turnSeconds: number; extraShotOnHit: boolean; timeoutPolicy: string };
+    players: { player: { id: string; displayName: string }; ready: boolean }[];
+  };
+  const call = async (u: User, sql: string, params: unknown[] = []) =>
+    (await as<{ r: RoomJson }>(u, `select ${sql} as r`, params))[0]!.r;
+  const create = (u: User, turn = 30) =>
+    call(u, `public.create_room($1, false, 'randomShot')`, [turn]);
+  const join = (u: User, code: string) => call(u, 'public.join_room($1)', [code]);
+  const ready = (u: User, code: string, on = true) =>
+    call(u, 'public.set_room_ready($1, $2)', [code, on]);
+
+  it('kurucu oda açar, arkadaşı başka oturumdan kodla girer (bot yok)', async () => {
+    const a = await signUp('Alfa');
+    const b = await signUp('Beta');
+    const room = await create(a, 60);
+    expect(room.code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
+    expect(room).toMatchObject({ hostId: a.id, status: 'waiting', gameId: null });
+    expect(room.settings).toEqual({ turnSeconds: 60, extraShotOnHit: false, timeoutPolicy: 'randomShot' });
+    expect(room.players.map((p) => p.player.id)).toEqual([a.id]);
+
+    // Küçük harf / boşlukla yazılan kod da bulunur.
+    const joined = await join(b, ` ${room.code.toLowerCase()} `);
+    expect(joined.players.map((p) => p.player.displayName)).toEqual(['Alfa', 'Beta']);
+    // Değişiklik iki oyuncunun kanalına odanın son hâliyle gider.
+    const sent = await admin<{ topic: string; payload: RoomJson }>(
+      `select topic, payload from realtime.messages where event = 'room' order by id`,
+    );
+    expect(sent.map((m) => m.topic).sort()).toEqual([`user:${a.id}`, `user:${b.id}`].sort());
+    expect(sent[0]!.payload.players).toHaveLength(2);
+    // Yenileyen üye aynı odayı alır.
+    expect((await join(a, room.code)).players).toHaveLength(2);
+    await admin('delete from realtime.messages');
+  });
+
+  it('yanlış kod, dolu oda, atılan oyuncu', async () => {
+    const a = await signUp('Alfa');
+    const b = await signUp('Beta');
+    const c = await signUp('Gama');
+    const { code } = await create(a);
+    await expectError(join(c, 'ZZZZZ9'), /not_found/);
+    await join(b, code);
+    await expectError(join(c, code), /full/);
+    await expectError(call(b, 'public.kick_room_player($1, $2)', [code, a.id]), /not_host/);
+    const after = await call(a, 'public.kick_room_player($1, $2)', [code, b.id]);
+    expect(after.players).toHaveLength(1);
+    await expectError(join(b, code), /not_found/);
+    await join(c, code);
+    await admin('delete from realtime.messages');
+  });
+
+  it('ayar yalnızca kurucuda, hazırlar sıfırlanır; başlatınca maç oda ayarlarıyla açılır', async () => {
+    const a = await signUp('Alfa');
+    const b = await signUp('Beta');
+    const { code } = await create(a);
+    await join(b, code);
+    await ready(a, code);
+    await expectError(
+      call(b, `public.update_room_settings($1, 15, true, 'skipTurn')`, [code]),
+      /not_host/,
+    );
+    await expectError(
+      call(a, `public.update_room_settings($1, -1, true, 'skipTurn')`, [code]),
+      /invalid_settings/,
+    );
+    const patched = await call(a, `public.update_room_settings($1, 15, true, 'skipTurn')`, [code]);
+    expect(patched.players.every((p) => !p.ready)).toBe(true);
+    await expectError(call(a, 'public.start_room_game($1)', [code]), /not_ready/);
+    await ready(a, code);
+    await ready(b, code);
+    await expectError(call(b, 'public.start_room_game($1)', [code]), /not_host/);
+    const started = await call(a, 'public.start_room_game($1)', [code]);
+    expect(started.status).toBe('inGame');
+    const m = (
+      await admin<MatchRow & { turn_seconds: number; extra_shot_on_hit: boolean; timeout_policy: string }>(
+        'select * from public.matches where id = $1',
+        [started.gameId],
+      )
+    )[0]!;
+    expect([m.player1_id, m.player2_id].sort()).toEqual([a.id, b.id].sort());
+    expect(m).toMatchObject({ turn_seconds: 15, extra_shot_on_hit: true, timeout_policy: 'skipTurn' });
+    // İki oyuncu da maç kanalına girebilir; oda artık yeni katılıma kapalı.
+    const c = await signUp('Gama');
+    await expectError(join(c, code), /not_found/);
+    expect((await join(b, code)).gameId).toBe(started.gameId);
+    await admin('delete from realtime.messages');
+  });
+
+  it('kurucu çıkınca oda kapanır; misafir çıkınca yer boşalır; sohbet kanalı yalnızca üyelere', async () => {
+    const a = await signUp('Alfa');
+    const b = await signUp('Beta');
+    const c = await signUp('Gama');
+    const { code } = await create(a);
+    await join(b, code);
+    const can = async (u: User, topic: string) =>
+      (await as<{ ok: boolean }>(u, 'select public.can_use_realtime_topic($1) as ok', [topic]))[0]!
+        .ok;
+    expect(await can(b, `room:${code}`)).toBe(true);
+    expect(await can(c, `room:${code}`)).toBe(false);
+    await as(b, 'select public.leave_room($1)', [code]);
+    expect((await join(a, code)).players).toHaveLength(1);
+    await join(b, code);
+    await as(a, 'select public.leave_room($1)', [code]);
+    await expectError(join(b, code), /not_found/);
+    await expectError(ready(a, code), /not_found/);
+    // Kapanma bildirimi misafire de gider.
+    const last = await admin<{ topic: string; payload: RoomJson }>(
+      `select topic, payload from realtime.messages where event = 'room' and topic = $1
+       order by id desc limit 1`,
+      [`user:${b.id}`],
+    );
+    expect(last[0]!.payload).toMatchObject({ status: 'closed', players: [] });
+    await admin('delete from realtime.messages');
+  });
+
+  it('yeni oda kurmak eski bekleyen odayı kapatır; misafir de oda kurabilir', async () => {
+    const g = await signUp('Misafir', { guest: true });
+    const first = await create(g);
+    const second = await create(g);
+    expect(second.code).not.toBe(first.code);
+    const b = await signUp('Beta');
+    await expectError(join(b, first.code), /not_found/);
+    await join(b, second.code);
+    await admin('delete from realtime.messages');
+  });
+});
+
 describe('temizlik', () => {
   it('30 günden eski bitmiş maçlar ve hamleleri silinir; yeniler kalır', async () => {
     const a = await signUp('Alfa');
@@ -802,7 +934,14 @@ describe('güvenlik sıkılaştırması', () => {
         'public.can_use_realtime_topic',
         'public.claim_disconnect_win',
         'public.claim_timeout',
+        'public.create_room',
         'public.find_match',
+        'public.join_room',
+        'public.kick_room_player',
+        'public.leave_room',
+        'public.set_room_ready',
+        'public.start_room_game',
+        'public.update_room_settings',
         'public.heartbeat',
         'public.is_guest_session',
         'public.is_match_player',

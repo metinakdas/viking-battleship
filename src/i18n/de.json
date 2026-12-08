@@ -80,7 +80,8 @@
       "not_host": "Das darf nur der Gastgeber.",
       "not_in_room": "Du bist nicht in diesem Raum.",
       "not_ready": "Beide Seiten müssen bereit sein.",
-      "invalid_settings": "Ungültige Einstellung."
+      "invalid_settings": "Ungültige Einstellung.",
+      "rate_limited": "Zu viele Versuche. Warte kurz und versuche es erneut."
     }
   },
   "chat": {

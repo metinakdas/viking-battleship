@@ -76,6 +76,8 @@ type UserEvents = {
   matchCreated: MatchRow;
   message: MessageRow;
   friendship: null;
+  /** Oda değişti: yük odanın son hâli (veritabanı tetikleyicisinden, doğrulanmadan önce). */
+  room: unknown;
 };
 
 /**
@@ -92,6 +94,7 @@ export class UserRealtime {
     matchCreated: new Set(),
     message: new Set(),
     friendship: new Set(),
+    room: new Set(),
   };
 
   constructor(private readonly client: SupabaseClient) {}
@@ -120,6 +123,7 @@ export class UserRealtime {
       // Arkadaşlık değişikliğini veritabanı tetikleyicisi Broadcast ile bildirir: Postgres
       // Changes RLS'li tablolarda süzgeçli DELETE olaylarını iletmediği için silmeler kaçıyordu.
       .on('broadcast', { event: 'friendship' }, () => this.emit('friendship', null))
+      .on('broadcast', { event: 'room' }, ({ payload }) => this.emit('room', payload))
       .subscribe((status) => {
         this.ready = status === 'SUBSCRIBED';
         if (this.ready) {

@@ -80,7 +80,8 @@
       "not_host": "Seul l'hôte peut faire cela.",
       "not_in_room": "Tu n'es pas dans ce salon.",
       "not_ready": "Les deux camps doivent être prêts.",
-      "invalid_settings": "Réglage invalide."
+      "invalid_settings": "Réglage invalide.",
+      "rate_limited": "Trop de tentatives. Patiente un instant puis réessaie."
     }
   },
   "chat": {

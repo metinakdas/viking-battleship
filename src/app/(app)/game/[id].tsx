@@ -8,14 +8,18 @@ import { A } from '@/features/arcade/theme';
 import { HotseatGame, SingleSeatGame } from '@/features/game/GameScreens';
 import { t } from '@/i18n';
 import { resumeOnlineMatch } from '@/services';
-import { getSession } from '@/services/transport/sessions';
+import { getSession, type GameSession } from '@/services/transport/sessions';
 import { useAuthStore } from '@/store/authStore';
 
 /** Oyun: yerleştirme → savaş → oyun sonu. Mod (yerel / aynı cihaz / çevrimiçi) taşıyıcıda gizli. */
 export default function GameScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const player = useAuthStore((s) => s.player);
-  const session = id ? getSession(id) : null;
+  const known = id ? getSession(id) : null;
+  // React Compiler getSession(id) sonucunu id'ye göre önbelleğe alır: sonradan açılan oturum
+  // yeniden okunmaz. Yeniden açılan oturum bu yüzden durumda tutulur.
+  const [resumed, setResumed] = useState<GameSession | null>(null);
+  const session = known ?? (resumed?.id === id ? resumed : null);
   const { phone } = useLayout();
   // Bellekte oturum yoksa: gerçek çevrimiçi maçı sunucudan yeniden açmayı dene.
   const [resume, setResume] = useState<'idle' | 'loading' | 'failed'>(() =>
@@ -26,7 +30,10 @@ export default function GameScreen() {
     if (session || !id || !player) return;
     let alive = true;
     void resumeOnlineMatch(id, player).then((ok) => {
-      if (alive) setResume(ok ? 'idle' : 'failed');
+      if (!alive) return;
+      const opened = ok ? getSession(id) : null;
+      setResumed(opened);
+      setResume(opened ? 'idle' : 'failed');
     });
     return () => {
       alive = false;

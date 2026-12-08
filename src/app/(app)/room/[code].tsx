@@ -29,16 +29,22 @@ export default function RoomRoute() {
     if (!player || !raw || entered.current === raw) return;
     entered.current = raw;
     // Servis çağrısı yan etkidir; sonucu render dışında (mikrogörevde) duruma yaz.
-    void Promise.resolve().then(() => {
+    void Promise.resolve().then(async () => {
       try {
         if (raw === 'new') {
-          const created = services.rooms.createRoom(player);
+          const created = await services.rooms.createRoom(player);
           router.replace(`/room/${created.code}`);
           return;
         }
         const code = normalizeRoomCode(raw);
         if (!isValidRoomCode(code)) throw new RoomError('not_found');
-        setRoom(services.rooms.joinByCode(code, player));
+        const joined = await services.rooms.joinByCode(code, player);
+        // Sayfa yenilendiğinde oyun çoktan başlamışsa doğrudan maça.
+        if (joined.status === 'inGame' && joined.gameId) {
+          router.replace(`/game/${joined.gameId}`);
+          return;
+        }
+        setRoom(joined);
       } catch (e) {
         setError(e instanceof RoomError ? t(`room.errors.${e.code}`) : t('auth.errors.unknown'));
       }
@@ -46,13 +52,18 @@ export default function RoomRoute() {
   }, [raw, player]);
 
   const code = room?.code;
+  const meId = player?.id;
   useEffect(() => {
     if (!code) return;
     return services.rooms.onRoomUpdate(code, (r) => {
       setRoom(r);
       if (r.status === 'inGame' && r.gameId) router.replace(`/game/${r.gameId}`);
+      // Kurucu attıysa oda artık bizi içermez.
+      else if (r.status === 'waiting' && !r.players.some((p) => p.player.id === meId)) {
+        setError(t('room.errors.not_in_room'));
+      }
     });
-  }, [code]);
+  }, [code, meId]);
 
   const leave = () => {
     if (room && player) services.rooms.leaveRoom(room.code, player.id);

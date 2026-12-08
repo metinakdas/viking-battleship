@@ -80,7 +80,8 @@
       "not_host": "Solo el anfitrión puede hacerlo.",
       "not_in_room": "No estás en esta sala.",
       "not_ready": "Ambos deben estar listos.",
-      "invalid_settings": "Ajuste no válido."
+      "invalid_settings": "Ajuste no válido.",
+      "rate_limited": "Demasiados intentos. Espera un momento y vuelve a intentarlo."
     }
   },
   "chat": {

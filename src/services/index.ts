@@ -23,13 +23,13 @@ function roomUrl(code: string): string {
  * Gerçek sunucu: EXPO_PUBLIC_SUPABASE_URL ve _PUBLISHABLE_KEY tanımlıysa Supabase (kimlik,
  * eşleşme, çevrimiçi maç, maç içi sohbet, dostlar). Tanımlı değilse her şey cihazda, sahte.
  */
-const online = supabase ? createOnlineServices(supabase) : null;
+const online = supabase ? createOnlineServices(supabase, { buildRoomUrl: roomUrl }) : null;
 
 const chat = online?.chat ?? new MockChatService();
 
 /**
  * Servis kayıt defteri. UI servisleri yalnızca buradan alır.
- * Oda kodu akışı şimdilik her iki durumda da sahte (bot rakip) kalır.
+ * Oda kodu: sunucu varsa gerçek oda (arkadaş kodla girer); yoksa cihazda sahte oda, bot rakip.
  */
 export const services: {
   auth: AuthService;
@@ -39,20 +39,22 @@ export const services: {
 } = {
   auth: online?.auth ?? new MockAuthService(AsyncStorage),
   chat,
-  rooms: new MockRoomService({
-    chat,
-    onBotJoined: (code, bot) => (chat as MockChatService).setAutoReply(code, bot),
-    buildUrl: roomUrl,
-    startSession: (room, me, opponent) =>
-      createOnlineSession({
-        me,
-        opponent,
-        chat,
-        channel: room.code,
-        roomCode: room.code,
-        settings: room.settings,
-      }).id,
-  }),
+  rooms:
+    online?.rooms ??
+    new MockRoomService({
+      chat,
+      onBotJoined: (code, bot) => (chat as MockChatService).setAutoReply(code, bot),
+      buildUrl: roomUrl,
+      startSession: (room, me, opponent) =>
+        createOnlineSession({
+          me,
+          opponent,
+          chat,
+          channel: room.code,
+          roomCode: room.code,
+          settings: room.settings,
+        }).id,
+    }),
   matchmaking:
     online?.matchmaking ??
     new MockMatchmakingService({
