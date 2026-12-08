@@ -20,7 +20,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useReducedMotion } from '@/features/game/hooks';
-import { isRtl, LOCALES, t } from '@/i18n';
+import { isRtl, LOCALES, percent, t } from '@/i18n';
 import { playSound } from '@/services/sound';
 import { useAuthStore } from '@/store/authStore';
 import { useLocale, useSettingsStore } from '@/store/settingsStore';
@@ -39,6 +39,7 @@ import {
   TAB_ICONS,
 } from './pixelIcons';
 import { A, DIM, FONT, themed, titleShadow } from './theme';
+import { useModalLayer } from './useScreenKeys';
 
 /*
  * Telefon kabuğu. Telefon kipinde (useLayout().phone) tasarım tuvali yoktur: ekran gerçek css
@@ -283,7 +284,32 @@ export type MScreenProps = {
   onShipHit?: (points: number) => void;
   /** Gövdenin kenar boşluğu yok (tam genişlik tahta vb.). */
   bleed?: boolean;
+  /** Klavye açıkken alt alan gizlenir (gövdedeki yazı alanını, ör. sohbeti örtmesin). */
+  footerHidesOnKeyboard?: boolean;
 };
+
+/** Ekran klavyesi açık mı (web: görünür alan küçüldü mü; native: klavye olayları). */
+function useKeyboardOpen(enabled: boolean): boolean {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!enabled) return;
+    if (Platform.OS === 'web') {
+      const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+      if (!vv) return;
+      const check = () => setOpen(window.innerHeight - vv.height > 150);
+      vv.addEventListener('resize', check);
+      check();
+      return () => vv.removeEventListener('resize', check);
+    }
+    const show = Keyboard.addListener('keyboardDidShow', () => setOpen(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setOpen(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [enabled]);
+  return enabled && open;
+}
 
 /**
  * Telefon ekranı: tam ekran deniz + güvenli alan + üst çubuk + gövde (kayar) + isteğe bağlı alt
@@ -297,13 +323,16 @@ export function MScreen({
   right,
   dim = DIM.cover,
   scroll = true,
-  footer,
   children,
   contentStyle,
   onShipHit,
   bleed,
+  footerHidesOnKeyboard,
+  footer: footerProp,
 }: MScreenProps) {
   const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardOpen(!!footerHidesOnKeyboard && !!footerProp);
+  const footer = keyboard ? undefined : footerProp;
   const tab = useHubTab();
   const bottom = useBottomSpace();
   const [modal, setModal] = useState<ReactNode | null>(null);
@@ -794,7 +823,7 @@ export function MSlider({
       aria-valuenow={level * 10}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuetext={'%' + level * 10}
+      aria-valuetext={percent(level * 10)}
       accessibilityLabel={label}
       onLayout={() => measure()}
       onStartShouldSetResponder={() => true}
@@ -842,6 +871,8 @@ export function Sheet({
   const insets = useSafeAreaInsets();
   const { rotate } = useLayout();
   const still = useReducedMotion();
+  // Esc'yi Modal (onRequestClose) ele alır; katman yalnızca arkadaki ekran kısayollarını durdurur.
+  useModalLayer();
   const [anim] = useState(() => new Animated.Value(still ? 1 : 0));
   useEffect(() => {
     if (still) return;
@@ -1092,7 +1123,7 @@ function VolumeField({
       <View style={styles.fieldHead}>
         <MLabel>{label}</MLabel>
         <Txt font="press" size={M.press.label} color={value > 0 ? A.text : A.muted}>
-          {'%' + Math.round(value * 10) * 10}
+          {percent(Math.round(value * 10) * 10)}
         </Txt>
       </View>
       <View style={styles.volRow}>

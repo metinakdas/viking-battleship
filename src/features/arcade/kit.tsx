@@ -148,6 +148,20 @@ export type TxtProps = TextProps & {
   shadow?: string;
 };
 
+/**
+ * Sağdan sola (Arapça): piksel yazı tiplerinde Arapça glif yok. Web'de tarayıcının eş aralıklı
+ * yedeği (Courier vb.) yerine okunaklı sistem yazı tipi devralsın; rakamlar piksel kalır.
+ * Native'de işletim sistemi eksik glifleri zaten sistem yazı tipinden çizer.
+ */
+const RTL_FALLBACK =
+  Platform.OS === 'web'
+    ? ", system-ui, -apple-system, 'Segoe UI', Tahoma, 'Noto Sans Arabic', Arial, sans-serif"
+    : '';
+const FONT_RTL = {
+  press: 'PressStart2P_400Regular' + RTL_FALLBACK,
+  vt: 'VT323_400Regular' + RTL_FALLBACK,
+} as const;
+
 /** Tasarım tuvali yazısı. Hiçbir metin 24 px'ten küçük değil (rehber §2.2). */
 export function Txt({
   font = 'vt',
@@ -170,7 +184,13 @@ export function Txt({
     <Text
       style={[
         {
-          fontFamily: font === 'press' ? FONT.press : FONT.vt,
+          fontFamily: rtl
+            ? font === 'press'
+              ? FONT_RTL.press
+              : FONT_RTL.vt
+            : font === 'press'
+              ? FONT.press
+              : FONT.vt,
           fontSize: fs,
           lineHeight: size * (lh ?? (font === 'press' ? 1.2 : 1.1)),
           color,
@@ -668,17 +688,26 @@ export function IconButton({
   label: string;
   children: ReactNode;
 }) {
+  const k = useStageScale();
+  const { width, height } = useWindowDimensions();
+  // Dokunmatik tablette tuval küçülünce dokunma alanı en az 44 css px olsun: görünüm aynı kalır,
+  // çevresine saydam pay eklenir (en çok 8'i komşu boşluğuna taşar, gerisi yer kaplar).
+  const pad = deviceEnv(width, height).coarse ? Math.max(0, (MIN_TOUCH / k - ICON_BTN) / 2) : 0;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={hoverable(styles.iconBtn)}
+      style={pad > 0 ? { padding: pad, margin: -Math.min(pad, 8) } : null}
     >
-      {children}
+      {(state) => <View style={hoverable(styles.iconBtn)(state)}>{children}</View>}
     </Pressable>
   );
 }
+
+/** Önerilen en küçük dokunma hedefi (css px) ve ikon düğmesinin tuvaldeki boyu. */
+const MIN_TOUCH = 44;
+const ICON_BTN = 56;
 
 const styles = themed(() =>
   StyleSheet.create({
@@ -769,8 +798,8 @@ const styles = themed(() =>
       backgroundColor: 'transparent',
     },
     iconBtn: {
-      width: 56,
-      height: 56,
+      width: ICON_BTN,
+      height: ICON_BTN,
       backgroundColor: A.input,
       borderWidth: 4,
       borderColor: A.line,

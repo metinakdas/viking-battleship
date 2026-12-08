@@ -130,6 +130,37 @@ export function MenuScreen({
           </>
         }
         dim={DIM.cover}
+        // Başlat düğmesi kaydırılan içerikte değil, sabit alt alanda: kısa ekranda da görünür.
+        footer={
+          <MButton
+            accessibilityLabel={t(`arcade.menu.${sel}.start`)}
+            onPress={start}
+            disabled={sel === 'join' && normalizeRoomCode(code).length < ROOM_CODE_LENGTH}
+          >
+            <View style={styles.startRow}>
+              <Txt
+                {...mPress(M.press.label)}
+                lh={1.4}
+                align="center"
+                color={
+                  sel === 'join' && normalizeRoomCode(code).length < ROOM_CODE_LENGTH
+                    ? A.faded
+                    : A.ink
+                }
+              >
+                {t(`arcade.menu.${sel}.start`)}
+              </Txt>
+              {sel === 'room' ? (
+                <View style={styles.cost}>
+                  <CoinIcon size={16} />
+                  <Txt font="press" size={M.press.label} color={A.ink}>
+                    {String(ECONOMY.roomCost)}
+                  </Txt>
+                </View>
+              ) : null}
+            </View>
+          </MButton>
+        }
       >
         <MTitle>{t('arcade.menu.title')}</MTitle>
         <View style={ps.modes} role="radiogroup" aria-label={t('arcade.menu.title')}>
@@ -215,34 +246,6 @@ export function MenuScreen({
               onSubmitEditing={start}
             />
           ) : null}
-          <MButton
-            accessibilityLabel={t(`arcade.menu.${sel}.start`)}
-            onPress={start}
-            disabled={sel === 'join' && normalizeRoomCode(code).length < ROOM_CODE_LENGTH}
-          >
-            <View style={styles.startRow}>
-              <Txt
-                {...mPress(M.press.label)}
-                lh={1.4}
-                align="center"
-                color={
-                  sel === 'join' && normalizeRoomCode(code).length < ROOM_CODE_LENGTH
-                    ? A.faded
-                    : A.ink
-                }
-              >
-                {t(`arcade.menu.${sel}.start`)}
-              </Txt>
-              {sel === 'room' ? (
-                <View style={styles.cost}>
-                  <CoinIcon size={16} />
-                  <Txt font="press" size={M.press.label} color={A.ink}>
-                    {String(ECONOMY.roomCost)}
-                  </Txt>
-                </View>
-              ) : null}
-            </View>
-          </MButton>
         </MPanel>
 
         <MRow title={t('arcade.menu.links.how')} onPress={() => onLink('how')} />

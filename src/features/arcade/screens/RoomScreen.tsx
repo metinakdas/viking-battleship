@@ -111,6 +111,8 @@ export function RoomScreen({ room, me, onLeave }: { room: Room; me: Player; onLe
         backLabel={t('arcade.room.leave')}
         right={<MGearButton />}
         dim={DIM.game}
+        // Sohbete yazarken alttaki düğmeler kutuyu örtmesin.
+        footerHidesOnKeyboard
         footer={
           <>
             {notice?.error ? (
@@ -375,6 +377,7 @@ export function RoomScreen({ room, me, onLeave }: { room: Room; me: Player; onLe
         <PxSwitch
           label={up(t('room.extraShot'))}
           value={room.settings.extraShotOnHit}
+          disabled={!isHost}
           onChange={(v) => (isHost ? patch({ extraShotOnHit: v }) : undefined)}
         />
         <Options
@@ -622,13 +625,16 @@ function Slot({
   return (
     <View style={[styles.slot, ready && { borderColor: A.yellow }]}>
       <PixelArtView art="emblem" width={64} height={56} />
-      <Txt font="press" size={24} align="center" numberOfLines={1}>
+      {/* Uzun adlar (16 harf) tek satıra sığmaz: iki satıra iner, kesilmez. */}
+      <Txt font="press" size={24} align="center" numberOfLines={2}>
         {up(player.displayName)}
       </Txt>
-      <View style={styles.tags}>
-        {isHost ? <Tag label={t('arcade.room.host')} color={A.yellow} /> : null}
-        {player.isGuest ? <Tag label={t('arcade.room.guest')} color={A.muted} /> : null}
-      </View>
+      {/* Misafir hesap etiketi burada gösterilmez: odadaki "misafir" (ikinci oyuncu) sanılıyordu. */}
+      {isHost ? (
+        <View style={styles.tags}>
+          <Tag label={t('arcade.room.host')} color={A.yellow} />
+        </View>
+      ) : null}
       <Txt size={32} color={ready ? A.yellow : A.muted}>
         {ready ? t('arcade.room.isReady') : t('arcade.room.notReady')}
       </Txt>
@@ -898,7 +904,6 @@ function SlotPhone({
       </Txt>
       <View style={ps.tags}>
         {isHost ? <PhoneTag label={t('arcade.room.host')} color={A.yellow} /> : null}
-        {player.isGuest ? <PhoneTag label={t('arcade.room.guest')} color={A.muted} /> : null}
       </View>
       <Txt size={M.vt.body} lh={1} color={ready ? A.yellow : A.muted}>
         {ready ? t('arcade.room.isReady') : t('arcade.room.notReady')}

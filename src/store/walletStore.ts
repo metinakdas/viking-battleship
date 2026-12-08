@@ -30,6 +30,8 @@ type WalletState = {
   reward(playerId: string, recordId: string, delta: number): void;
   /** Bedel öder; yetmezse false. */
   spend(playerId: string, amount: number): boolean;
+  /** Ödenen bedeli geri verir (ör. oda kurulamadı). */
+  refund(playerId: string, amount: number): void;
   buyItem(playerId: string, itemId: string): BuyResult;
   equip(playerId: string, itemId: string): void;
   /** Market altın paketi (demo: gerçek ödeme alınmaz). */
@@ -66,6 +68,9 @@ export const useWalletStore = create<WalletState>()(
           if (w.gold < amount) return false;
           update(playerId, (x) => ({ ...x, gold: x.gold - amount }));
           return true;
+        },
+        refund: (playerId, amount) => {
+          update(playerId, (x) => ({ ...x, gold: x.gold + amount }));
         },
         buyItem: (playerId, itemId) => {
           const item = itemById(itemId);

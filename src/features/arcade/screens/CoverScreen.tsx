@@ -53,8 +53,9 @@ export function CoverScreen({
   // Yalnızca kapak odaktayken: kapak yığında gizli kalır, sonraki ekranlarda tuşları yakalamasın.
   useScreenKeys((e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e)) return;
-    // Telefon: Esc/Tab pencereyi kapatmak ve odak gezmek içindir, oyunu başlatmaz.
-    if (phone && (e.key === 'Escape' || e.key === 'Tab')) return;
+    // Tab odak gezmek, Esc pencere kapatmak içindir; tek başına basılan değiştirici tuşlar da
+    // oyunu başlatmaz (klavyeyle gezen biri kapaktaki düğmelere ulaşabilsin).
+    if (NOT_START_KEYS.has(e.key)) return;
     e.preventDefault();
     onStart();
   });
@@ -269,3 +270,15 @@ const ps = themed(() =>
     start: { minHeight: 60 },
   }),
 );
+
+const NOT_START_KEYS = new Set([
+  'Tab',
+  'Escape',
+  'Shift',
+  'Control',
+  'Alt',
+  'Meta',
+  'CapsLock',
+  'AltGraph',
+  'ContextMenu',
+]);

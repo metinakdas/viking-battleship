@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { shotStats, shipCells, type Placement } from '@/game';
-import { t, upperLocale } from '@/i18n';
+import { ltr, percent, t, upperLocale } from '@/i18n';
 import { vibrate } from '@/services/haptics';
 import { playSound } from '@/services/sound';
 import type { GameSnapshot } from '@/services/transport/types';
@@ -46,12 +46,21 @@ function phoneTitleSize(text: string, width: number, max: number = M.press.hero)
 const phoneCardInner = (width: number) => width - 2 * M.pad - 2 * M.border - 2 * M.pad;
 
 /** Ortada çift çerçeveli kart (giriş kartıyla aynı dil). */
-export function CenterCard({ children, chip }: { children: ReactNode; chip?: string }) {
+export function CenterCard({
+  children,
+  chip,
+  onBack,
+}: {
+  children: ReactNode;
+  chip?: string;
+  /** Üst çubukta geri düğmesi (ayarlar, ses ve dil düğmeleriyle birlikte). */
+  onBack?: () => void;
+}) {
   const { portrait, phone } = useLayout();
   if (phone) {
     // Telefon: mod etiketi üst çubukta; kart ekranın ortasında, ekran genişliğinde.
     return (
-      <MScreen title={chip} dim={DIM.cover} contentStyle={styles.pCenter}>
+      <MScreen title={chip} onBack={onBack} dim={DIM.cover} contentStyle={styles.pCenter}>
         <MPanel style={styles.pCard}>
           <PixelArtView art="emblem" width={64} height={56} />
           {children}
@@ -61,13 +70,16 @@ export function CenterCard({ children, chip }: { children: ReactNode; chip?: str
   }
   return (
     <Stage dim={DIM.cover}>
+      {onBack ? (
+        <GameHeader onBack={onBack} right={chip ? <Chip label={chip} color={A.cyan} /> : null} />
+      ) : null}
       <View style={styles.center}>
         <Frame color={A.text} shadow={18} style={[styles.card, portrait && styles.cardP]}>
           <PixelArtView art="emblem" width={112} height={98} />
           {children}
         </Frame>
       </View>
-      {chip ? (
+      {chip && !onBack ? (
         <View style={[styles.cornerChip, portrait && { left: 20, top: 36 }]}>
           <Chip label={chip} color={A.cyan} />
         </View>
@@ -319,7 +331,7 @@ export function GameOverScreen({
   );
   const titleColor = iWon || neutral ? A.yellow : A.red;
   const pct = (st: { shots: number; accuracy: number }) =>
-    st.shots === 0 ? '%0' : '%' + Math.round(st.accuracy * 100);
+    percent(st.shots === 0 ? 0 : st.accuracy * 100);
 
   if (phone) {
     // Telefon: sonuç kartı (başlık, sebep, skor, altın), tahta seçici ve ekran genişliğinde tek
@@ -573,7 +585,8 @@ export function GameOverScreen({
                 )}
               </Blink>
             ) : (
-              <Txt font="press" size={24} color="transparent">
+              // Yer tutucu (yükseklik değişmesin): ekran okuyucu bunu okumasın.
+              <Txt font="press" size={24} color="transparent" aria-hidden>
                 {t('arcade.over.newHigh')}
               </Txt>
             )}
@@ -655,11 +668,10 @@ function GoldDelta({ gold, phone }: { gold: number; phone?: boolean }) {
         font="press"
         size={phone ? M.press.title : 28}
         color={gold > 0 ? A.yellow : A.red}
-        // Telefon (sağdan sola kabukta): işaret sayının solunda kalsın.
-        style={phone ? { writingDirection: 'ltr' } : undefined}
         shadow={'2px 2px 0px ' + A.bgDeep}
       >
-        {(gold > 0 ? '+' : '-') + Math.abs(gold)}
+        {/* Sağdan sola dilde de işaret sayının solunda kalsın. */}
+        {ltr((gold > 0 ? '+' : '-') + Math.abs(gold))}
       </Txt>
     </View>
   );

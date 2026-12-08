@@ -183,7 +183,11 @@ function applyMusic() {
       musicTrack = wanted;
     }
     music.volume = vol * 0.6;
-    music.play();
+    // Web: tarayıcı çalmayı keserse (sekme değişti, parça değişti) play() reddi yakalanmasın diye
+    // öğe doğrudan çalınır (expo-audio'nun play()'i Promise'i yakalamaz: AbortError).
+    const media = mediaOf(music);
+    if (media) void media.play().catch(() => {});
+    else music.play();
   } catch {
     // Müzik çalınamazsa sessiz devam.
   }

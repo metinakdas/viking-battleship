@@ -40,7 +40,9 @@ export function PxChat({
   const messages = useChannel(channel);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | undefined>();
-  const [muted, setMuted] = useState(() => (opponent ? services.chat.isMuted(opponent.id) : false));
+  // Rakip sonradan gelebilir (oda): sessiz durumu rakibe göre okunur, değişiklik burada tutulur.
+  const [mutedFor, setMutedFor] = useState<Record<string, boolean>>({});
+  const muted = opponent ? (mutedFor[opponent.id] ?? services.chat.isMuted(opponent.id)) : false;
   const scroll = useRef<ScrollView>(null);
   const { phone } = useLayout();
 
@@ -67,7 +69,7 @@ export function PxChat({
     if (!opponent) return;
     if (muted) services.chat.unmute(opponent.id);
     else services.chat.mute(opponent.id);
-    setMuted(!muted);
+    setMutedFor((m) => ({ ...m, [opponent.id]: !muted }));
   };
 
   if (phone) {
@@ -131,6 +133,9 @@ export function PxChat({
             maxLength={CHAT_MAX_LENGTH}
             error={error}
             returnKeyType="send"
+            // Gönderince klavye kapanmasın, odak kutuda kalsın (art arda yazılabilsin).
+            submitBehavior="submit"
+            blurOnSubmit={false}
             onSubmitEditing={() => send(text)}
             style={{ flex: 1 }}
           />
@@ -202,6 +207,8 @@ export function PxChat({
           maxLength={CHAT_MAX_LENGTH}
           error={error}
           returnKeyType="send"
+          submitBehavior="submit"
+          blurOnSubmit={false}
           onSubmitEditing={() => send(text)}
           style={{ flex: 1 }}
         />

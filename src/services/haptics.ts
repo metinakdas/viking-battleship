@@ -21,6 +21,10 @@ export function vibrate(kind: Haptic): void {
   if (muted || sfxVolume <= 0) return;
   if (Platform.OS !== 'web' || typeof navigator === 'undefined') return;
   if (typeof navigator.vibrate !== 'function') return;
+  // Sayfayla henüz etkileşim yoksa Chrome engeller ve konsola uyarı yazar: hiç deneme.
+  const activation = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } })
+    .userActivation;
+  if (activation && !activation.hasBeenActive) return;
   try {
     navigator.vibrate(PATTERN[kind]);
   } catch {

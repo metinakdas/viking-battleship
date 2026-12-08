@@ -49,6 +49,26 @@ export const isLocale = (v: unknown): v is Locale =>
 /** Sağdan sola yazılan dil mi (Arapça). */
 export const isRtl = () => locale === 'ar';
 
+/**
+ * Sayı içeren kısa metin (ör. "3/5", "-20"): sağdan sola dilde yön yalıtımıyla soldan sağa
+ * yazılır (yoksa "-20" "20-", "3 / 5" "5 / 3" görünür).
+ */
+export const ltr = (s: string) => (isRtl() ? '⁦' + s + '⁩' : s);
+
+/** Yüzde, dilin kuralıyla: "%50" (tr), "50%" (en), "50 %" (de/fr/es); Arapçada Latin rakam. */
+export function percent(n: number): string {
+  const value = Math.round(n);
+  try {
+    const tag = locale === 'ar' ? 'ar-u-nu-latn' : locale;
+    const text = new Intl.NumberFormat(tag, { style: 'percent', maximumFractionDigits: 0 }).format(
+      value / 100,
+    );
+    return ltr(text);
+  } catch {
+    return '%' + value;
+  }
+}
+
 /** Büyük harf için yerel ayar: Türkçede i→İ, diğer dillerde I. */
 export const upperLocale = () => locale;
 

@@ -213,7 +213,9 @@ function fire(state: GameState, seat: Seat, at: Coord, auto: boolean): GameState
   if (sunkCount === FLEET.length) {
     return { ...fired, phase: 'finished', winner: seat, finishReason: 'allSunk' };
   }
-  if (result !== 'miss' && state.settings.extraShotOnHit) return fired;
+  // Süre dolunca atılan rastgele atış isabet etse de sıra geçer: oyuncu yokken atışlar zincirlenmesin
+  // (sunucudaki apply_shot ile aynı kural).
+  if (result !== 'miss' && state.settings.extraShotOnHit && !auto) return fired;
   return passTurn(fired);
 }
 

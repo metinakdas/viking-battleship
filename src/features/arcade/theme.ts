@@ -91,6 +91,10 @@ export function applyTheme(name: ThemeName): void {
   if (name === current) return;
   current = name;
   Object.assign(A, PALETTES[name]);
+  // Web: klavye odak halkasının rengi temaya göre (public/index.html, #focus-ring).
+  if (Platform.OS === 'web' && typeof document !== 'undefined') {
+    document.documentElement.dataset.theme = name;
+  }
   Object.assign(panelStyle, makePanelStyle());
   hudShadow.textShadow = `3px 3px 0px ${A.bgDeep}`;
   rebuilders.forEach((r) => r());

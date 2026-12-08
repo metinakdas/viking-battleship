@@ -460,6 +460,36 @@ describe('atış', () => {
     expect(moves).toEqual([{ shooter_id: a.id, auto: true }]);
   });
 
+  it('isabette tekrar ateş açıkken süre dolunca atılan isabet de sırayı geçirir', async () => {
+    // A'nın gemileri her satırın başında: rastgele atış isabet edene kadar dene.
+    await admin(`update public.matches set extra_shot_on_hit = true where id = $1`, [id]);
+    let autoHit = false;
+    for (let i = 0; i < 80 && !autoHit; i++) {
+      const before = await match(id);
+      if (before.status !== 'playing') break;
+      await admin(
+        `update public.matches set turn_ends_at = now() - interval '1 second' where id = $1`,
+        [id],
+      );
+      const other = before.current_turn === a.id ? b : a;
+      const r = (
+        await as<{ r: { result: string; finished: boolean } }>(
+          other,
+          'select public.claim_timeout($1) as r',
+          [id],
+        )
+      )[0]!.r;
+      if (r.result !== 'miss' && !r.finished) {
+        autoHit = true;
+        const after = await match(id);
+        expect(after.current_turn).not.toBe(before.current_turn);
+        expect(after.turn_number).toBe(before.turn_number + 1);
+        expect(new Date(after.turn_ends_at!).getTime()).toBeGreaterThan(Date.now());
+      }
+    }
+    expect(autoHit).toBe(true);
+  });
+
   it('skipTurn politikasında süre dolunca sıra geçer', async () => {
     await admin(
       `update public.matches set timeout_policy = 'skipTurn', turn_ends_at = now() - interval '1 second'
@@ -751,7 +781,11 @@ describe('oda kodu', () => {
     const room = await create(a, 60);
     expect(room.code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
     expect(room).toMatchObject({ hostId: a.id, status: 'waiting', gameId: null });
-    expect(room.settings).toEqual({ turnSeconds: 60, extraShotOnHit: false, timeoutPolicy: 'randomShot' });
+    expect(room.settings).toEqual({
+      turnSeconds: 60,
+      extraShotOnHit: false,
+      timeoutPolicy: 'randomShot',
+    });
     expect(room.players.map((p) => p.player.id)).toEqual([a.id]);
 
     // Küçük harf / boşlukla yazılan kod da bulunur.
@@ -807,13 +841,16 @@ describe('oda kodu', () => {
     const started = await call(a, 'public.start_room_game($1)', [code]);
     expect(started.status).toBe('inGame');
     const m = (
-      await admin<MatchRow & { turn_seconds: number; extra_shot_on_hit: boolean; timeout_policy: string }>(
-        'select * from public.matches where id = $1',
-        [started.gameId],
-      )
+      await admin<
+        MatchRow & { turn_seconds: number; extra_shot_on_hit: boolean; timeout_policy: string }
+      >('select * from public.matches where id = $1', [started.gameId])
     )[0]!;
     expect([m.player1_id, m.player2_id].sort()).toEqual([a.id, b.id].sort());
-    expect(m).toMatchObject({ turn_seconds: 15, extra_shot_on_hit: true, timeout_policy: 'skipTurn' });
+    expect(m).toMatchObject({
+      turn_seconds: 15,
+      extra_shot_on_hit: true,
+      timeout_policy: 'skipTurn',
+    });
     // İki oyuncu da maç kanalına girebilir; oda artık yeni katılıma kapalı.
     const c = await signUp('Gama');
     await expectError(join(c, code), /not_found/);
@@ -830,9 +867,13 @@ describe('oda kodu', () => {
     const can = async (u: User, topic: string) =>
       (await as<{ ok: boolean }>(u, 'select public.can_use_realtime_topic($1) as ok', [topic]))[0]!
         .ok;
-    expect(await can(b, `room:${code}`)).toBe(true);
-    expect(await can(c, `room:${code}`)).toBe(false);
+    // Sohbet kanalı o anki misafire özel: eski misafirin kanalı geçersiz olur.
+    expect(await can(b, `room:${code}:${b.id}`)).toBe(true);
+    expect(await can(a, `room:${code}:${b.id}`)).toBe(true);
+    expect(await can(c, `room:${code}:${b.id}`)).toBe(false);
+    expect(await can(b, `room:${code}`)).toBe(false);
     await as(b, 'select public.leave_room($1)', [code]);
+    expect(await can(b, `room:${code}:${b.id}`)).toBe(false);
     expect((await join(a, code)).players).toHaveLength(1);
     await join(b, code);
     await as(a, 'select public.leave_room($1)', [code]);
@@ -845,6 +886,78 @@ describe('oda kodu', () => {
       [`user:${b.id}`],
     );
     expect(last[0]!.payload).toMatchObject({ status: 'closed', players: [] });
+    await admin('delete from realtime.messages');
+  });
+
+  it('nabız: hayalet misafirin yeri boşalır, kaybolan kurucunun odası kapanır', async () => {
+    const a = await signUp('Alfa');
+    const b = await signUp('Beta');
+    const c = await signUp('Gama');
+    const { code } = await create(a);
+    await join(b, code);
+    await admin('delete from realtime.messages');
+    // Nabız (üyenin join_room çağrısı) bildirim üretmez, sürüm değişmez.
+    const v = (await join(a, code)) as RoomJson & { version: number };
+    expect((await join(b, code)) as RoomJson & { version: number }).toMatchObject({
+      version: v.version,
+    });
+    expect(await admin(`select 1 from realtime.messages where event = 'room'`)).toHaveLength(0);
+    // Misafir 90 sn'dir görünmüyor: yeni gelen yerini alabilir.
+    await admin(
+      `update public.rooms set guest_seen_at = now() - interval '91 seconds' where code = $1`,
+      [code],
+    );
+    const taken = (await join(c, code)) as RoomJson & { version: number };
+    expect(taken.players.map((p) => p.player.id)).toEqual([a.id, c.id]);
+    expect(taken.version).toBeGreaterThan(v.version);
+    // Kurucunun nabzı da hayalet misafiri çıkarır.
+    await admin(
+      `update public.rooms set guest_seen_at = now() - interval '91 seconds' where code = $1`,
+      [code],
+    );
+    expect((await join(a, code)).players).toHaveLength(1);
+    // Kurucu 2 dk'dır görünmüyor: oda kapanmış sayılır.
+    await join(b, code);
+    await admin(
+      `update public.rooms set host_seen_at = now() - interval '3 minutes' where code = $1`,
+      [code],
+    );
+    await expectError(join(b, code), /not_found/);
+    await admin('delete from realtime.messages');
+  });
+
+  it('değişmeyen hazır/ayar yazılmaz; oda işlemleri hız sınırlı', async () => {
+    const a = await signUp('Alfa');
+    const b = await signUp('Beta');
+    const { code } = await create(a);
+    await join(b, code);
+    await ready(b, code);
+    await admin('delete from realtime.messages');
+    await ready(b, code);
+    await call(a, `public.update_room_settings($1, 30, false, 'randomShot')`, [code]);
+    expect(await admin(`select 1 from realtime.messages where event = 'room'`)).toHaveLength(0);
+    // Sınır dakikada 60 çağrı (değişmeyen çağrılar da sayılır): 2 + 58 = 60.
+    for (let i = 0; i < 58; i++) await ready(b, code, i % 2 === 0);
+    await expectError(ready(b, code), /rate_limited/);
+    await admin('delete from realtime.messages');
+  });
+
+  it('maçı biten odanın linki bitmiş maça götürmez; başlarken yarım maçlar teslim sayılır', async () => {
+    const a = await signUp('Alfa');
+    const b = await signUp('Beta');
+    const c = await signUp('Gama');
+    const old = await pair(a, c);
+    const { code } = await create(a);
+    await join(b, code);
+    await ready(a, code);
+    await ready(b, code);
+    const started = await call(a, 'public.start_room_game($1)', [code]);
+    // Alfa'nın Gama ile yarım maçı Gama'nın zaferiyle biter.
+    expect(await match(old)).toMatchObject({ status: 'finished', winner_id: c.id });
+    expect((await join(b, code)).gameId).toBe(started.gameId);
+    await as(b, 'select public.resign_match($1)', [started.gameId]);
+    await expectError(join(b, code), /not_found/);
+    await expectError(join(a, code), /not_found/);
     await admin('delete from realtime.messages');
   });
 

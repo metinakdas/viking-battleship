@@ -16,7 +16,7 @@ import {
   type Placement,
   type ShotRecord,
 } from '@/game';
-import { t, upperLocale } from '@/i18n';
+import { ltr, percent, t, upperLocale } from '@/i18n';
 import { lookFrom } from '@/features/shop/catalog';
 import { vibrate } from '@/services/haptics';
 import { playSound, preloadSounds, type SoundName } from '@/services/sound';
@@ -35,11 +35,12 @@ import { isTypingTarget, useScreenKeys } from '../useScreenKeys';
 /** Savaşta çalan efektler: ekran açılınca önceden yüklenir (ilk atışta gecikme olmasın). */
 const SHOT_SOUNDS: readonly SoundName[] = ['cannon', 'splash', 'hit', 'sink'];
 
-const ENEMY = { left: 712, top: 300, size: 640 };
+// Rakamlar (10) panel kenarına, harfler sıra şeridine değmesin diye ızgara içeride.
+const ENEMY = { left: 720, top: 308, size: 620 };
 /** Mobil (720 px tuval): düşman 600, kendi filon 300 px. */
 const P_ENEMY = 600;
 const P_OWN = 330;
-const OWN = { left: 112, top: 300, size: 480 };
+const OWN = { left: 120, top: 300, size: 480 };
 
 /* Telefon (css px). */
 const P_STRIP_H = 40;
@@ -324,19 +325,20 @@ export function BattleScreen({
     const enemyTab = {
       key: 'enemy' as const,
       label: t('arcade.battle.enemy'),
-      count: enemyLeft + '/' + FLEET.length,
+      count: ltr(enemyLeft + '/' + FLEET.length),
       color: A.red,
     };
     const ownTab = {
       key: 'own' as const,
       label: t('arcade.battle.ownFleet'),
-      count: afloat + '/' + FLEET.length,
+      count: ltr(afloat + '/' + FLEET.length),
       color: A.cyan,
     };
     const tabs = [enemyTab, ownTab];
-    const tabW = (width - 2 * M.pad - 8) / 2 - 2 * M.border - 16 - 14;
+    // Yazı alanı: sekme − çerçeve (2×3) − dolgu (2×6) − renk işareti (8) − iki boşluk (2×6).
+    const tabW = (width - 2 * M.pad - 8) / 2 - 2 * M.border - 12 - 8 - 12;
     const tfs = fitPress(
-      tabs.map((x) => x.label + ' ' + x.count),
+      tabs.map((x) => x.label + x.count),
       tabW,
     );
     const ownBig = { ...ownConfig, C: 16 };
@@ -425,7 +427,7 @@ export function BattleScreen({
                     size={tfs}
                     lh={1.3}
                     color={on ? A.ink : A.text}
-                    numberOfLines={1}
+                    numberOfLines={2}
                     style={{ flexShrink: 1, flexGrow: 1 }}
                   >
                     {x.label}
@@ -474,7 +476,7 @@ export function BattleScreen({
                   color={A.red}
                 />
                 <PhoneStat
-                  value={stats.shots === 0 ? '%0' : '%' + Math.round(stats.accuracy * 100)}
+                  value={percent(stats.shots === 0 ? 0 : stats.accuracy * 100)}
                   label={t('arcade.battle.accuracy')}
                   color={A.yellow}
                 />
@@ -545,7 +547,7 @@ export function BattleScreen({
                   color={A.red}
                 />
                 <MiniStat
-                  value={stats.shots === 0 ? '%0' : '%' + Math.round(stats.accuracy * 100)}
+                  value={percent(stats.shots === 0 ? 0 : stats.accuracy * 100)}
                   label={t('arcade.battle.accuracy')}
                   color={A.yellow}
                 />
@@ -585,12 +587,12 @@ export function BattleScreen({
         {t('arcade.battle.ownFleet')}
       </Txt>
       <Txt font="press" size={24} align="right" color={A.yellow} style={styles.afloat}>
-        {`${afloat}/${FLEET.length}`}
+        {ltr(`${afloat}/${FLEET.length}`)}
       </Txt>
       <GridBoard
         {...OWN}
         frameColor={A.cyan}
-        labels={{ lettersTop: 248, numbersLeft: 50 }}
+        labels={{ lettersTop: 248, numbersLeft: OWN.left - 62 }}
         config={ownConfig}
         accessibilityLabel={t('arcade.battle.ownFleet')}
       />
@@ -617,7 +619,11 @@ export function BattleScreen({
       {/* Orta: sıra şeridi + düşman suları */}
       <Panel style={styles.centerPanel} />
       {strip}
-      <GridBoard {...ENEMY} labels={{ lettersTop: 270, numbersLeft: 650 }} {...enemyProps}>
+      <GridBoard
+        {...ENEMY}
+        labels={{ lettersTop: 266, numbersLeft: ENEMY.left - 62 }}
+        {...enemyProps}
+      >
         {aim && !fired.has(cellIndex(aim)) ? <AimTag aim={aim} gridSize={ENEMY.size} /> : null}
       </GridBoard>
       {notice ? <View style={styles.hint}>{notice}</View> : null}
@@ -628,7 +634,7 @@ export function BattleScreen({
           <Stat value={String(stats.shots)} label={t('arcade.battle.shots')} color={A.text} />
           <Stat value={String(stats.hits)} label={t('arcade.battle.hits')} color={A.red} />
           <Stat
-            value={stats.shots === 0 ? '%0' : `%${Math.round(stats.accuracy * 100)}`}
+            value={percent(stats.shots === 0 ? 0 : stats.accuracy * 100)}
             label={t('arcade.battle.accuracy')}
             color={A.yellow}
           />
@@ -639,14 +645,14 @@ export function BattleScreen({
               {t('arcade.battle.enemy')}
             </Txt>
             <Txt font="press" size={24} color={A.yellow}>
-              {`${enemyLeft}/${FLEET.length}`}
+              {ltr(`${enemyLeft}/${FLEET.length}`)}
             </Txt>
           </View>
           {/* Düşman filosu: gemi resmi + boy kareleri; batan soluk ve kırmızı ✕. */}
           {enemyRows.map(({ ship, size, sunk }) => (
             <View
               key={ship}
-              style={[styles.enemyRow, chat ? styles.enemyRowC : null]}
+              style={[styles.enemyRow, chat ? styles.enemyRowC : styles.enemyRowFill]}
               accessibilityLabel={`${t(`ships.${ship}`)}${sunk ? ' — ' + t('arcade.how.marks.sunk') : ''}`}
             >
               <View style={[styles.enemyArt, sunk && { opacity: 0.3 }]}>
@@ -834,8 +840,8 @@ function useBattleKeys({
 const styles = themed(() =>
   StyleSheet.create({
     leftPanel: { position: 'absolute', left: 56, top: 164, width: 576, height: 880 },
-    ownTitle: { position: 'absolute', left: 112, top: 184, width: 300 },
-    afloat: { position: 'absolute', left: 392, top: 182, width: 200 },
+    ownTitle: { position: 'absolute', left: OWN.left, top: 184, width: 300 },
+    afloat: { position: 'absolute', left: OWN.left + OWN.size - 200, top: 182, width: 200 },
     damage: {
       position: 'absolute',
       left: 96,
@@ -856,21 +862,23 @@ const styles = themed(() =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      flex: 1,
       paddingVertical: 10,
       borderTopWidth: 2,
       borderColor: A.lineDim,
     },
-    enemyRowC: { flex: 0, paddingVertical: 6 },
+    // Sohbetsiz: satırlar paneli doldurur. (flex: 1 üstüne flex: 0 yazmak RN-web'de
+    // flex-basis: 0% bırakıp satırları ezer; bu yüzden yalnızca burada.)
+    enemyRowFill: { flex: 1 },
+    enemyRowC: { paddingVertical: 6 },
     enemyArt: { justifyContent: 'center' },
     sunkLine: { position: 'absolute', left: -6, right: -6, height: 4, backgroundColor: A.red },
     chatPanel: { flex: 1, paddingVertical: 20, paddingHorizontal: 24 },
     centerPanel: { position: 'absolute', left: 656, top: 164, width: 720, height: 880 },
     strip: {
       position: 'absolute',
-      left: 712,
+      left: ENEMY.left,
       top: 184,
-      width: 640,
+      width: ENEMY.size,
       height: 72,
       flexDirection: 'row',
       alignItems: 'center',
@@ -895,7 +903,7 @@ const styles = themed(() =>
       paddingHorizontal: 12,
     },
     timerIdle: { backgroundColor: 'rgba(3,3,12,0.35)' },
-    hint: { position: 'absolute', left: 712, top: 964, width: 640 },
+    hint: { position: 'absolute', left: ENEMY.left, top: 964, width: ENEMY.size },
     aimTag: {
       position: 'absolute',
       backgroundColor: A.red,
@@ -954,7 +962,7 @@ const bs = themed(() =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      paddingHorizontal: 8,
+      paddingHorizontal: 6,
       borderWidth: M.border,
       borderColor: A.line,
       backgroundColor: A.input,

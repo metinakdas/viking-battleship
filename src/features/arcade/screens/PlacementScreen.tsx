@@ -19,7 +19,7 @@ import {
   type PlacementAction,
   type PlacementState,
 } from '@/features/placement';
-import { t, upperLocale } from '@/i18n';
+import { ltr, t, upperLocale } from '@/i18n';
 import { lookFrom } from '@/features/shop/catalog';
 import { playSound } from '@/services/sound';
 import { useWallet } from '@/store/walletStore';
@@ -32,9 +32,10 @@ import { fitPress, M, MButton, mPress, MScreen } from '../mobile';
 import { A, DIM, themed } from '../theme';
 import { isTypingTarget, useScreenKeys } from '../useScreenKeys';
 
-const CELL = 68; // tasarım: 680 px ızgara
+const CELL = 67; // tasarım: 670 px ızgara
 const P_CELL = 58; // mobil (720 px tuval): 580 px ızgara
-const GRID = { left: 120, top: 268, size: 680 };
+// Solda "10" rakamı panel kenarına değmesin diye ızgara biraz içeride.
+const GRID = { left: 128, top: 268, size: CELL * 10 };
 
 /* Telefon (css px): tahta dışındaki sabit yükseklikler. */
 const P_STATUS_H = 58;
@@ -48,7 +49,11 @@ const P_GAP = 12;
  * Telefon: tahtanın hücresi. Ekran genişliğini doldurur; kısa ekranda filo, düğmeler ve alt
  * düğme de görünsün diye küçülür (en az 24 px; daha kısa ekranda gövde kayar).
  */
-function phonePlacementCell(width: number, height: number, insetsV: number): number {
+function phonePlacement(
+  width: number,
+  height: number,
+  insetsV: number,
+): { cell: number; scrolls: boolean } {
   const byWidth = phoneCell(width - 2 * M.pad);
   const rest =
     insetsV +
@@ -61,7 +66,8 @@ function phonePlacementCell(width: number, height: number, insetsV: number): num
     P_FOOTER_H +
     4 * P_GAP +
     phoneGridHeight(0);
-  return Math.max(24, Math.min(byWidth, Math.floor((height - rest) / 10)));
+  const byHeight = Math.floor((height - rest) / 10);
+  return { cell: Math.max(24, Math.min(byWidth, byHeight)), scrolls: byHeight < 24 };
 }
 
 /** Simge ile kelime ayrı satıra düşmesin ("↻ DÖNDÜR"). */
@@ -98,7 +104,11 @@ export function PlacementScreen({
   const { width, height } = useWindowDimensions();
   const { portrait, k, phone } = stageLayout(width, height, deviceEnv(width, height));
   const insets = useSafeAreaInsets();
-  const pCell = phonePlacementCell(width, height, insets.top + insets.bottom);
+  const { cell: pCell, scrolls: pScrolls } = phonePlacement(
+    width,
+    height,
+    insets.top + insets.bottom,
+  );
   const cell = portrait ? P_CELL : CELL;
   // Ekrandaki hücre boyu (css px): telefonda tuval yok.
   const cellPx = phone ? pCell : cell * k;
@@ -309,7 +319,7 @@ export function PlacementScreen({
               accessibilityLabel={t('arcade.placement.fleet')}
             >
               <Txt font="press" size={M.press.label} color={A.yellow}>
-                {placed + '/' + FLEET.length}
+                {ltr(placed + '/' + FLEET.length)}
               </Txt>
             </View>
           }
@@ -345,7 +355,7 @@ export function PlacementScreen({
           <PhoneGrid cell={pCell} {...gridProps} />
           <View style={ps.fleet}>
             {FLEET.map(({ ship, size }) => (
-              <GestureDetector key={ship} gesture={listPan(ship)}>
+              <GestureDetector key={ship} gesture={listPan(ship, pScrolls)}>
                 <View style={ps.tileBox}>
                   <FleetTile
                     ship={ship}
@@ -396,7 +406,7 @@ export function PlacementScreen({
                 {title ?? t('arcade.placement.ownWaters')}
               </Txt>
               <Txt font="press" size={24} color={A.yellow}>
-                {placed + '/' + FLEET.length}
+                {ltr(placed + '/' + FLEET.length)}
               </Txt>
             </View>
             {note ? (
@@ -442,7 +452,11 @@ export function PlacementScreen({
         </Txt>
         {/* Aynı cihazda başlık uzun ve rakibin durumu zaten perdeyle belli: satır gizlenir. */}
         {title ? null : <View style={styles.opponent}>{opponentLine}</View>}
-        <GridBoard {...GRID} labels={{ lettersTop: 228, numbersLeft: 56 }} {...gridProps} />
+        <GridBoard
+          {...GRID}
+          labels={{ lettersTop: 228, numbersLeft: GRID.left - 62 }}
+          {...gridProps}
+        />
 
         {/* Sağ panel: filo */}
         <Panel style={styles.rightPanel}>
@@ -700,7 +714,7 @@ const styles = themed(() =>
   StyleSheet.create({
     root: { flex: 1 },
     leftPanel: { position: 'absolute', left: 56, top: 164, width: 768, height: 880 },
-    leftTitle: { position: 'absolute', left: 120, top: 184, width: 400 },
+    leftTitle: { position: 'absolute', left: GRID.left, top: 184, width: 400 },
     opponent: { position: 'absolute', left: 420, top: 184, width: 380 },
     rightPanel: {
       position: 'absolute',

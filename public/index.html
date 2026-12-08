@@ -95,6 +95,25 @@
         }
       }
     </style>
+    <!-- Klavyeyle gezinirken belirgin odak halkası (fareyle tıklayınca çıkmaz). Gece sarı,
+         gündüz lacivert: html[data-theme] temayla birlikte theme.ts'te güncellenir. Yazı alanlarının
+         kendi odak çerçevesi var. -->
+    <style id="focus-ring">
+      [tabindex]:not([tabindex='-1']):focus-visible,
+      a:focus-visible,
+      button:focus-visible {
+        outline: 3px solid #ffd23f;
+        outline-offset: 3px;
+      }
+      html[data-theme='day'] [tabindex]:not([tabindex='-1']):focus-visible,
+      html[data-theme='day'] a:focus-visible,
+      html[data-theme='day'] button:focus-visible {
+        outline-color: #14203f;
+      }
+      :focus:not(:focus-visible) {
+        outline: none;
+      }
+    </style>
   </head>
 
   <body>

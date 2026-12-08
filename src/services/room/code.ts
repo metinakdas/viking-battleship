@@ -14,9 +14,10 @@ export function generateRoomCode(random: () => number = Math.random): string {
 /**
  * Kullanıcı girdisini koda çevirir: büyük harf, boşluk/tire atılır.
  * Yapıştırılan link de kabul edilir: ".../room/abc123" ya da "amiralbatti://room/abc123".
+ * Kod kutusu yazılanı anında büyük harfe çevirdiği için link "…/ROOM/ABC123" olarak da gelir.
  */
 export function normalizeRoomCode(raw: string): string {
-  const fromLink = /room\/([A-Za-z0-9]+)/.exec(raw);
+  const fromLink = /room\/([A-Za-z0-9]+)/i.exec(raw);
   const source = fromLink?.[1] ?? raw;
   return source.toUpperCase().replace(/[\s-]/g, '');
 }

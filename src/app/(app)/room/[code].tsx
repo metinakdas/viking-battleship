@@ -10,7 +10,12 @@ import { t, upperLocale } from '@/i18n';
 import { services } from '@/services';
 import { isValidRoomCode, normalizeRoomCode } from '@/services/room/code';
 import { RoomError, type Room } from '@/services/room/types';
+import { ECONOMY } from '@/features/shop/catalog';
 import { useAuthStore } from '@/store/authStore';
+import { useWalletStore } from '@/store/walletStore';
+
+/** Ekrandan çıkışta odadan ayrılma; Strict Mode'un sök-tak turunda iptal edilir. */
+const leaving = new Map<string, ReturnType<typeof setTimeout>>();
 
 /**
  * /room/new → yeni oda kurar ve /room/KOD'a geçer.
@@ -20,7 +25,8 @@ export default function RoomRoute() {
   const { code: raw } = useLocalSearchParams<{ code: string }>();
   const player = useAuthStore((s) => s.player);
   const [room, setRoom] = useState<Room | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  /** Hata ekranı: başlık (ör. ODA DOLU) ve açıklama. */
+  const [error, setError] = useState<{ title: string; message: string } | null>(null);
   const entered = useRef<string | null>(null);
   // Telefon: gerçek css pikseli (tuval yok).
   const { phone } = useLayout();
@@ -32,8 +38,19 @@ export default function RoomRoute() {
     void Promise.resolve().then(async () => {
       try {
         if (raw === 'new') {
-          const created = await services.rooms.createRoom(player);
-          router.replace(`/room/${created.code}`);
+          // Oda kurmak altınla: bedel oda gerçekten kurulunca düşer, kurulamazsa geri verilir.
+          const wallet = useWalletStore.getState();
+          if (!wallet.spend(player.id, ECONOMY.roomCost)) {
+            router.replace('/shop?need=room');
+            return;
+          }
+          try {
+            const created = await services.rooms.createRoom(player);
+            router.replace(`/room/${created.code}`);
+          } catch (e) {
+            wallet.refund(player.id, ECONOMY.roomCost);
+            throw e;
+          }
           return;
         }
         const code = normalizeRoomCode(raw);
@@ -46,13 +63,34 @@ export default function RoomRoute() {
         }
         setRoom(joined);
       } catch (e) {
-        setError(e instanceof RoomError ? t(`room.errors.${e.code}`) : t('auth.errors.unknown'));
+        setError(errorScreen(e));
       }
     });
   }, [raw, player]);
 
   const code = room?.code;
   const meId = player?.id;
+
+  // Ekrandan her çıkış (geri tuşu, menü, başka sayfa) odadan ayrılmaktır; oyun başladıysa
+  // sunucu çıkışı yok sayar. Sekme kapanması servis içinde ele alınır.
+  useEffect(() => {
+    if (!code || !meId) return;
+    const pending = leaving.get(code);
+    if (pending !== undefined) clearTimeout(pending);
+    leaving.delete(code);
+    return () => {
+      leaving.set(
+        code,
+        setTimeout(() => {
+          leaving.delete(code);
+          if (services.rooms.getRoom(code)?.status === 'waiting') {
+            services.rooms.leaveRoom(code, meId);
+          }
+        }, 0),
+      );
+    };
+  }, [code, meId]);
+
   useEffect(() => {
     if (!code) return;
     return services.rooms.onRoomUpdate(code, (r) => {
@@ -60,7 +98,7 @@ export default function RoomRoute() {
       if (r.status === 'inGame' && r.gameId) router.replace(`/game/${r.gameId}`);
       // Kurucu attıysa oda artık bizi içermez.
       else if (r.status === 'waiting' && !r.players.some((p) => p.player.id === meId)) {
-        setError(t('room.errors.not_in_room'));
+        setError(errorScreen(new RoomError('not_in_room')));
       }
     });
   }, [code, meId]);
@@ -72,11 +110,15 @@ export default function RoomRoute() {
 
   if (!player) return null;
   if (error || room?.status === 'closed') {
+    const shown = error ?? {
+      title: t('arcade.room.closedTitle'),
+      message: t('room.errors.not_found'),
+    };
     return (
-      <CenterCard chip={t('arcade.modes.online')}>
-        <BigTitle color={A.red}>{t('arcade.room.notFound')}</BigTitle>
+      <CenterCard chip={t('arcade.modes.online')} onBack={() => router.replace('/lobby')}>
+        <BigTitle color={A.red}>{shown.title}</BigTitle>
         <Txt size={phone ? M.vt.body : 34} align="center" color={A.textSoft} role="alert">
-          {(error ?? t('room.errors.not_found')).toLocaleUpperCase(upperLocale())}
+          {shown.message.toLocaleUpperCase(upperLocale())}
         </Txt>
         {phone ? (
           <MButton
@@ -106,4 +148,18 @@ export default function RoomRoute() {
     );
   }
   return <RoomScreen room={room} me={player} onLeave={leave} />;
+}
+
+/** Odaya girilemedi / odadan düşüldü: başlık durumu söyler (dolu, çıkarıldın, bulunamadı). */
+function errorScreen(e: unknown): { title: string; message: string } {
+  if (!(e instanceof RoomError)) {
+    return { title: t('arcade.room.notFound'), message: t('auth.errors.unknown') };
+  }
+  const title =
+    e.code === 'full'
+      ? t('arcade.room.fullTitle')
+      : e.code === 'not_in_room'
+        ? t('arcade.room.kickedTitle')
+        : t('arcade.room.notFound');
+  return { title, message: t(`room.errors.${e.code}`) };
 }

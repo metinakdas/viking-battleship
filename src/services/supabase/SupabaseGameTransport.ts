@@ -241,6 +241,9 @@ export class SupabaseGameTransport implements GameTransport {
 
   private applyMatch(row: MatchRow): void {
     if (row.id !== this.match.id) return;
+    // Realtime bildirimi ile eşitleme yanıtı ters sırada gelebilir: eski satır yenisini ezmesin
+    // (yoksa ekranda bir an eski sıra, ör. "SIRA SENDE", görünür ve atış reddedilir).
+    if (isOlderMatchRow(row, this.match)) return;
     const wasPlacing = this.match.status === 'placing';
     this.match = row;
     // Yerleştirme bitince kendi tahtamın son hâli (sunucunun düzelttiği filo).
@@ -362,4 +365,14 @@ export class SupabaseGameTransport implements GameTransport {
     this.snapshot = this.build();
     for (const l of [...this.listeners]) l(this.snapshot);
   }
+}
+
+const STATUS_ORDER: Record<MatchRow['status'], number> = { placing: 0, playing: 1, finished: 2 };
+
+/** Maç satırı yalnızca ileri gider: durum → tur numarası → son güncelleme. */
+export function isOlderMatchRow(row: MatchRow, current: MatchRow): boolean {
+  const a = STATUS_ORDER[row.status] - STATUS_ORDER[current.status];
+  if (a !== 0) return a < 0;
+  if (row.turn_number !== current.turn_number) return row.turn_number < current.turn_number;
+  return Date.parse(row.updated_at) < Date.parse(current.updated_at);
 }

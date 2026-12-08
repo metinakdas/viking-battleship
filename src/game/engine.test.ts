@@ -224,6 +224,22 @@ describe('süre dolması', () => {
     }
   });
 
+  it('isabette tekrar ateş açıkken bile süre dolunca atılan isabet sırayı geçirir', () => {
+    let s = battleState({ settings: { timeoutPolicy: 'randomShot', extraShotOnHit: true } });
+    let autoHit = false;
+    for (let i = 0; i < 100 && s.phase === 'battle' && !autoHit; i++) {
+      const before = s;
+      s = applyAction(s, { type: 'timeout', seat: s.turn });
+      const last = s.shots.at(-1);
+      if (last?.auto && last.result !== 'miss' && s.phase === 'battle') {
+        autoHit = true;
+        expect(s.turn).not.toBe(before.turn);
+        expect(s.turnNumber).toBe(before.turnNumber + 1);
+      }
+    }
+    expect(autoHit).toBe(true);
+  });
+
   it('skipTurn: atış yapmadan sıra geçer', () => {
     let s = battleState({ settings: { timeoutPolicy: 'skipTurn' } });
     s = applyAction(s, { type: 'timeout', seat: 0 });

@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 
 import { hudScore, type GameRecord, type ScoreEntry } from '@/features/records/score';
 import { FLEET } from '@/game';
-import { isRtl, t, upperLocale } from '@/i18n';
+import { isRtl, percent, t, upperLocale } from '@/i18n';
 
 import type { GridConfig } from '../canvas/pixelGrid';
 import { GameHeader } from '../chrome';
@@ -195,6 +195,9 @@ export type ProfileSummary = {
 };
 
 /** Oyuncu kartı: istatistikler + son seferler | hesap (misafir → hesaba dönüştür). */
+/** Latin harfli ad sağdan solda baştan kırpılmasın: soldan yazılır, taşarsa sonu "…". */
+const NAME_LTR = { writingDirection: 'ltr' } as const;
+
 export function ProfileScreen({
   name,
   avatar,
@@ -216,7 +219,7 @@ export function ProfileScreen({
   account: ReactNode;
   onBack: () => void;
 }) {
-  const pct = summary.shots === 0 ? '%0' : `%${Math.round((summary.hits / summary.shots) * 100)}`;
+  const pct = percent(summary.shots === 0 ? 0 : (summary.hits / summary.shots) * 100);
   const { portrait, phone } = useLayout();
   if (phone)
     return (
@@ -254,6 +257,7 @@ export function ProfileScreen({
               shadow={titleShadow(4).textShadow}
               numberOfLines={1}
               accessibilityRole="header"
+              style={NAME_LTR}
             >
               {up(name)}
             </Txt>
@@ -468,7 +472,7 @@ export function HowToScreen({ onBack, onPlay }: { onBack: () => void; onPlay?: (
       {portrait ? null : (
         <GridBoard
           left={1112}
-          top={270}
+          top={262}
           size={400}
           frameColor={A.red}
           config={LEGEND}
@@ -761,6 +765,7 @@ function ProfilePhone({
               shadow={mTitleShadow()}
               numberOfLines={1}
               accessibilityRole="header"
+              style={NAME_LTR}
             >
               {up(name)}
             </Txt>
@@ -1161,8 +1166,9 @@ const styles = themed(() =>
     },
     fleetRow: { flexDirection: 'row', alignItems: 'center', gap: 24 },
     fleetArt: { width: 170, alignItems: 'flex-start' },
-    legendList: { position: 'absolute', left: 500, top: 106, width: 240, gap: 10 },
-    keys: { marginTop: 436, gap: 12 },
+    legendList: { position: 'absolute', left: 500, top: 98, width: 240, gap: 10 },
+    // Başlık ızgaranın gölgesinin altında başlasın (ızgara + çerçeve + gölge ≈ 688).
+    keys: { marginTop: 448, gap: 10 },
     keyRow: { flexDirection: 'row', alignItems: 'center', gap: 20 },
     keyCap: {
       minWidth: 190,

@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { LOCALES, t } from '@/i18n';
+import { LOCALES, percent, t } from '@/i18n';
 import { useLocale, useSettingsStore } from '@/store/settingsStore';
 import { useWallet } from '@/store/walletStore';
 
@@ -23,6 +23,7 @@ import {
 import { ConfirmSheet, LangSheet, SettingsSheet, Sheet } from './mobile';
 import { BackIcon, SpeakerIcon, SunMoonIcon } from './pixelIcons';
 import { A, titleShadow, themed } from './theme';
+import { useModalLayer } from './useScreenKeys';
 
 export { BackIcon };
 
@@ -66,7 +67,8 @@ export function GameHeader({
               >
                 AMİRAL BATTI
               </Txt>
-              <Txt size={28} lh={1} ls={3} color={A.cyan}>
+              {/* Krem panelde camgöbeği soluk kalıyordu (4.2:1): iki temada da ≥7:1. */}
+              <Txt size={28} lh={1} ls={3} color={A.periwinkle}>
                 {t('arcade.header.tagline')}
               </Txt>
             </View>
@@ -101,6 +103,8 @@ export function PxModal({
   // Mobilde (720 px tuval) pencere ekrana sığsın.
   const { portrait, W, phone } = useLayout();
   const w = portrait ? Math.min(width, W - 40) : width;
+  // Telefonda alt pencere (Sheet) katmanı kendisi kurar.
+  useModalLayer(phone ? undefined : onClose);
   // Telefon: alttan açılan opak pencere (içerik telefon ölçüsünde verilmeli).
   if (phone) {
     return (
@@ -442,7 +446,7 @@ function VolumeRow({
         align="right"
         style={{ width: 92 }}
       >
-        {'%' + level * 10}
+        {percent(level * 10)}
       </Txt>
     </View>
   );
@@ -454,14 +458,17 @@ export function PxSwitch({
   hint,
   value,
   onChange,
+  disabled,
 }: {
   label: string;
   hint?: string;
   value: boolean;
   onChange: (v: boolean) => void;
+  /** Yalnızca gösterir (ör. odada kurucu olmayan oyuncu). */
+  disabled?: boolean;
 }) {
   return (
-    <View style={styles.switchRow}>
+    <View style={[styles.switchRow, disabled && { opacity: 0.6 }]}>
       <View style={{ flex: 1, gap: 4 }}>
         <Txt size={34} lh={1}>
           {label}
@@ -477,9 +484,15 @@ export function PxSwitch({
           <Pressable
             key={String(v)}
             onPress={() => onChange(v)}
+            disabled={disabled}
             accessibilityRole="button"
+            accessibilityState={{ disabled: !!disabled, selected: value === v }}
             accessibilityLabel={`${label}: ${v ? t('arcade.settings.on') : t('arcade.settings.off')}`}
-            style={hoverable([styles.switchOpt, value === v && styles.switchOn])}
+            style={
+              disabled
+                ? [styles.switchOpt, value === v && styles.switchOn]
+                : hoverable([styles.switchOpt, value === v && styles.switchOn])
+            }
           >
             <Txt font="press" size={24} color={value === v ? A.ink : A.muted}>
               {v ? t('arcade.settings.on') : t('arcade.settings.off')}

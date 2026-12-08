@@ -24,6 +24,9 @@ describe('oda kodu', () => {
   it('yapıştırılan web ve uygulama linklerinden kod çıkarılır', () => {
     expect(normalizeRoomCode('https://amiralbatti.app/room/abc123')).toBe('ABC123');
     expect(normalizeRoomCode('amiralbatti://room/K7QM2X')).toBe('K7QM2X');
+    // Kod kutusu büyük harfe çevirir: yapıştırılan link de büyük harfle gelir.
+    expect(normalizeRoomCode('HTTPS://AMIRAL-BATTI.PAGES.DEV/ROOM/K7QM2X')).toBe('K7QM2X');
+    expect(normalizeRoomCode('AMIRALBATTI://ROOM/k7qm2x')).toBe('K7QM2X');
   });
 
   it('doğrulama', () => {

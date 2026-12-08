@@ -267,7 +267,7 @@ function ItemCard({
       <View style={styles.preview}>
         <ItemPreview item={item} size={size} />
       </View>
-      <Txt font="press" size={24} numberOfLines={1}>
+      <Txt font="press" size={24} align="center" numberOfLines={2} style={styles.cardName}>
         {itemName(item.id)}
       </Txt>
       {equipped ? (
@@ -399,7 +399,7 @@ function PackCard({
   return (
     <View style={styles.card}>
       <View style={[styles.preview, styles.packArt, { height: portrait ? 200 : 250 }]}>
-        <View style={styles.pile}>
+        <View style={[styles.pile, pack.bonus ? styles.pileBelowBadge : null]}>
           {Array.from({ length: coins }, (_, i) => (
             <CoinIcon key={i} size={portrait ? 40 : 48} />
           ))}
@@ -421,32 +421,41 @@ function PackCard({
       <Txt size={30} color={A.muted}>
         {t(('arcade.shop.packs.' + pack.id) as TranslationKey)}
       </Txt>
+      {/* Etiket kartta tek satıra sığmaz: "SATIN AL" ve fiyat bilerek iki ayrı satırda. */}
       <PxButton
-        label={t('arcade.shop.buy') + ' · ' + pack.price}
-        size={24}
+        accessibilityLabel={t('arcade.shop.buy') + ' · ' + pack.price}
         onPress={onBuy}
         style={styles.cardBtn}
-      />
+      >
+        <Txt font="press" size={24} align="center" color={A.ink}>
+          {t('arcade.shop.buy')}
+        </Txt>
+        <Txt font="press" size={24} align="center" color={A.ink} style={styles.packPrice}>
+          {pack.price}
+        </Txt>
+      </PxButton>
     </View>
   );
 }
 
 const styles = themed(() =>
   StyleSheet.create({
+    // Yan panel: en uzun sekme adı ("CANNONBALLS") 24 px'te tek satıra sığsın.
     side: {
       position: 'absolute',
       left: 56,
       top: 164,
-      width: 340,
+      width: 360,
       height: 880,
-      padding: 28,
+      paddingVertical: 28,
+      paddingHorizontal: 24,
       gap: 20,
     },
     main: {
       position: 'absolute',
-      left: 420,
+      left: 440,
       top: 164,
-      width: 1444,
+      width: 1424,
       height: 880,
       padding: 32,
       gap: 16,
@@ -459,7 +468,7 @@ const styles = themed(() =>
       alignItems: 'center',
       gap: 10,
       paddingVertical: 16,
-      paddingHorizontal: 16,
+      paddingHorizontal: 12,
       borderWidth: 4,
       borderColor: A.line,
       backgroundColor: A.input,
@@ -467,7 +476,9 @@ const styles = themed(() =>
     tabP: { paddingVertical: 10, paddingHorizontal: 12 },
     tabOn: { backgroundColor: A.yellow, borderColor: A.yellowHi },
     cards: { flexDirection: 'row', flexWrap: 'wrap' },
+    // Satırdaki kartlar aynı boyda: düğmeler hizalı kalır (ad iki satıra inse de).
     card: {
+      flexGrow: 1,
       gap: 12,
       padding: 14,
       borderWidth: 4,
@@ -478,9 +489,12 @@ const styles = themed(() =>
     cardOn: { borderColor: A.yellow },
     preview: { alignItems: 'center', justifyContent: 'center', paddingBottom: 14 },
     cardBtn: { alignSelf: 'stretch' },
+    cardName: { flexGrow: 1 },
+    packPrice: { marginTop: 8 },
     priceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
     packArt: { alignSelf: 'stretch', backgroundColor: A.slot },
     pile: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 4, width: 240 },
+    pileBelowBadge: { marginTop: 52 },
     bonus: {
       position: 'absolute',
       top: 10,

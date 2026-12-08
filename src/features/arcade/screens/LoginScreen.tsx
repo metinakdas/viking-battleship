@@ -147,6 +147,9 @@ export function LoginScreen({
   const takenText = nameCheck.taken ? t('arcade.login.quick.nameTaken') : undefined;
   const nameError = errors.name ?? takenText;
   const suggestion = !errors.name && nameCheck.taken ? nameCheck.suggestion : null;
+  // Yatay tuvalde hata satırları kartı uzatır: süs satırları gizlenir, kart HUD'a değmez.
+  const tight =
+    !portrait && Boolean(nameError || suggestion || errors.email || errors.password || errors.form);
 
   const play = () => {
     if (busy) return;
@@ -479,9 +482,11 @@ export function LoginScreen({
                 >
                   AMİRAL BATTI
                 </Txt>
-                <Txt size={30} ls={4} color={A.cyan} align="center">
-                  {t('arcade.login.quick.title')}
-                </Txt>
+                {tight ? null : (
+                  <Txt size={30} ls={4} color={A.cyan} align="center">
+                    {t('arcade.login.quick.title')}
+                  </Txt>
+                )}
               </View>
             )}
             <View style={portrait ? styles.quickTopP : styles.quickLeft}>
@@ -543,7 +548,7 @@ export function LoginScreen({
 
   return (
     <Stage dim={DIM.login} onShipHit={(p) => setShipScore((v) => v + p)}>
-      <View style={styles.center} pointerEvents="box-none">
+      <View style={[styles.center, portrait && styles.centerFormP]} pointerEvents="box-none">
         {/* Sosyal giriş satırıyla kart genişler ve sıkışır: yatay tuvalde (1080) HUD'a değmesin. */}
         <Frame
           color={A.text}
@@ -553,7 +558,7 @@ export function LoginScreen({
             SOCIAL_LOGIN_SUPPORTED && (portrait ? styles.formCardSocialP : styles.formCardSocial),
           ]}
         >
-          {SOCIAL_LOGIN_SUPPORTED && !portrait ? (
+          {tight ? null : SOCIAL_LOGIN_SUPPORTED && !portrait ? (
             <PixelArtView art="emblem" width={80} height={70} />
           ) : (
             <PixelArtView art="emblem" width={112} height={98} />
@@ -571,9 +576,11 @@ export function LoginScreen({
             >
               AMİRAL BATTI
             </Txt>
-            <Txt size={34} ls={6} color={A.cyan} align="center">
-              {t('arcade.login.tagline')}
-            </Txt>
+            {tight ? null : (
+              <Txt size={34} ls={6} color={A.cyan} align="center">
+                {t('arcade.login.tagline')}
+              </Txt>
+            )}
           </View>
 
           <View style={styles.fields}>
@@ -713,11 +720,14 @@ function TextLink({
 
 const styles = themed(() =>
   StyleSheet.create({
+    // Kart üstteki HUD (1UP / HI-SCORE, ~74) ile alttaki ipucu satırı (~1047) arasında ortalanır.
     center: {
       ...StyleSheet.absoluteFill,
       alignItems: 'center',
       justifyContent: 'center',
-      padding: 128,
+      paddingHorizontal: 128,
+      paddingTop: 104,
+      paddingBottom: 56,
     },
     card: {
       width: 640,
@@ -727,11 +737,12 @@ const styles = themed(() =>
       backgroundColor: A.panel,
       backdropFilter: 'blur(4px)',
     } as object,
-    centerP: { padding: 20, paddingTop: 120 },
+    centerP: { paddingHorizontal: 20, paddingTop: 120, paddingBottom: 20 },
+    centerFormP: { paddingTop: 128, paddingBottom: 128 },
     formCardSocial: { width: 760, gap: 18 },
     formCardSocialP: { width: 680 },
     // Dar tek sütun: arkadaki gemiler kartın iki yanında görünür kalsın.
-    quickCard: { width: 720, paddingVertical: 36, gap: 20 },
+    quickCard: { width: 720, paddingVertical: 32, gap: 20 },
     quickCardP: { width: 680, padding: 36, gap: 22 },
     quickLeft: { alignItems: 'center' },
     quickTopP: { alignItems: 'center' },

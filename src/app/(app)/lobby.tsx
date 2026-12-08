@@ -7,7 +7,7 @@ import { newId, randomAvatar } from '@/services/auth';
 import { createAiSession, createHotseatSession } from '@/services/transport/sessions';
 import { useAuthStore } from '@/store/authStore';
 import { useSessionStore } from '@/store/sessionStore';
-import { useWalletStore } from '@/store/walletStore';
+import { useWalletStore, walletOf } from '@/store/walletStore';
 import { ECONOMY } from '@/features/shop/catalog';
 
 /** Mod menüsü: CPU, aynı cihaz, çevrimiçi (rastgele / oda / kodla katıl). */
@@ -16,7 +16,6 @@ export default function LobbyScreen() {
   const logout = useAuthStore((s) => s.logout);
   const aiLevel = useSessionStore((s) => s.aiLevel);
   const setAiLevel = useSessionStore((s) => s.setAiLevel);
-  const spend = useWalletStore((s) => s.spend);
   if (!player) return null; // (app) düzeni girişsizi zaten yönlendirir.
 
   const start = (c: MenuChoice) => {
@@ -35,8 +34,11 @@ export default function LobbyScreen() {
       case 'random':
         return router.push('/matchmaking');
       case 'room':
-        // Oda kurmak altınla: yetmezse market (eksik altın mesajıyla).
-        if (!spend(player.id, ECONOMY.roomCost)) return router.push('/shop?need=room');
+        // Oda kurmak altınla: yetmezse market (eksik altın mesajıyla). Bedel oda gerçekten
+        // kurulunca /room/new içinde düşülür.
+        if (walletOf(useWalletStore.getState(), player.id).gold < ECONOMY.roomCost) {
+          return router.push('/shop?need=room');
+        }
         return router.push('/room/new');
       case 'join':
         return router.push(`/room/${c.code}`);

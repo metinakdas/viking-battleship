@@ -51,6 +51,8 @@ type Options = {
 
 /** Tıklamanın sürüklemeye dönmemesi için eşik (px): fare/parmak titremesi bunu geçmez. */
 const DRAG_THRESHOLD = 8;
+/** Kayan sayfada listeden sürüklemeyi başlatan basılı tutma süresi. */
+const LIST_HOLD_MS = 180;
 
 /**
  * Sürükle-bırak: tahtadaki gemiyi taşı ya da listeden tahtaya çek. Bırakılan yer önizlemede
@@ -188,13 +190,19 @@ export function useBoardDrag({
       .onEnd(finish)
       .onFinalize(end);
 
-    const listPans = new Map<ShipType, ReturnType<typeof Gesture.Pan>>();
-    const listPan = (ship: ShipType) => {
-      const cached = listPans.get(ship);
+    const listPans = new Map<string, ReturnType<typeof Gesture.Pan>>();
+    /**
+     * Listeden sürükleme. `hold`: sayfa kayarken (kısa telefon ekranı) kartın üstünde parmağı
+     * kaydırmak sayfayı kaydırsın, gemi yerleştirmesin; sürükleme kısa basılı tutunca başlar.
+     */
+    const listPan = (ship: ShipType, hold = false) => {
+      const key = `${ship}:${hold}`;
+      const cached = listPans.get(key);
       if (cached) return cached;
-      const g = Gesture.Pan()
-        .runOnJS(true)
-        .minDistance(DRAG_THRESHOLD)
+      const base = Gesture.Pan().runOnJS(true);
+      const g = (
+        hold ? base.activateAfterLongPress(LIST_HOLD_MS) : base.minDistance(DRAG_THRESHOLD)
+      )
         .onStart((e) => {
           measure();
           const st = l.state;
@@ -224,7 +232,7 @@ export function useBoardDrag({
         })
         .onEnd(finish)
         .onFinalize(end);
-      listPans.set(ship, g);
+      listPans.set(key, g);
       return g;
     };
 

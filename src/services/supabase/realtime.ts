@@ -78,6 +78,8 @@ type UserEvents = {
   friendship: null;
   /** Oda değişti: yük odanın son hâli (veritabanı tetikleyicisinden, doğrulanmadan önce). */
   room: unknown;
+  /** Kanal dinlemeye başladı (ilk kez ya da kopup yeniden bağlanınca). */
+  ready: null;
 };
 
 /**
@@ -95,6 +97,7 @@ export class UserRealtime {
     message: new Set(),
     friendship: new Set(),
     room: new Set(),
+    ready: new Set(),
   };
 
   constructor(private readonly client: SupabaseClient) {}
@@ -129,6 +132,8 @@ export class UserRealtime {
         if (this.ready) {
           this.waiters.forEach((w) => w());
           this.waiters = [];
+          // İlk bağlantıda da, kopup yeniden bağlanınca da: arada kaçanı isteyen eşitlesin.
+          this.emit('ready', null);
         }
       });
     this.channel = channel;

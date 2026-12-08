@@ -1,7 +1,9 @@
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { router, usePathname } from 'expo-router';
+import { usePreventRemove } from 'expo-router/react-navigation';
+import { useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { ConfirmModal } from '@/features/arcade/chrome';
 import { Txt, useLayout } from '@/features/arcade/kit';
 import { M } from '@/features/arcade/mobile';
 import { PxChat } from '@/features/arcade/PxChat';
@@ -50,7 +52,7 @@ function useGameResult(session: GameSession, snapshot: GameSnapshot, opponentNam
     mode: session.mode,
     level: session.mode === 'ai' ? session.level : undefined,
   });
-  const id = `${session.id}:${view.turnNumber}:${view.me.incoming.length}:${view.opponent.incoming.length}`;
+  const id = resultId(session, snapshot);
 
   useEffect(() => {
     if (!finished) return;
@@ -92,10 +94,124 @@ function useGameResult(session: GameSession, snapshot: GameSnapshot, opponentNam
   return { score, newHigh: finished && score > top, gold };
 }
 
+/**
+ * Maç kaydının kimliği (aynı maç iki kez yazılmasın). Çevrimiçide her maç (rövanş dahil) ayrı
+ * oturumdur: kimlik maçın kendisi. Yerelde rövanş aynı oturumda oynanır: kimlik oyunun izinden
+ * türetilir (teslim olmak izi değiştirmez: çıkışta yazılan yenilgiyle aynı kimlik).
+ */
+function resultId(session: GameSession, { view }: GameSnapshot): string {
+  return session.mode === 'online'
+    ? session.id
+    : `${session.id}:${view.turnNumber}:${view.me.incoming.length}:${view.opponent.incoming.length}`;
+}
+
 function toLobby(session: GameSession) {
   endSession(session.id);
   router.replace('/lobby');
 }
+
+/**
+ * Süren maçtan her çıkış yolu (uygulamadaki ◀, tarayıcı/Android geri, sayfayı yenileme/kapatma)
+ * önce onay ister ve onaylanınca teslim sayılır. Onay penceresi uygulama dışından gelen geri
+ * hareketinde açılır; uygulama içindeki düğmeler kendi onaylarından sonra `exit` çağırır.
+ */
+function useExitGuard(active: boolean, leave: () => void) {
+  const [asking, setAsking] = useState(false);
+  const [exiting, setExiting] = useState(false);
+  const done = useRef(false);
+  const guarding = active && !exiting;
+  const pathname = usePathname();
+  // Uygulama içi geri (Android geri, yığından çıkarma).
+  usePreventRemove(guarding, () => setAsking(true));
+
+  // Web: tarayıcı geri tuşu yönlendiricinin engeline takılmıyor. Geçmişe aynı adresle bir nöbetçi
+  // kayıt eklenir; geri tuşu onu tüketince yeniden eklenir ve onay sorulur.
+  useEffect(() => {
+    if (!onWeb()) return;
+    if (!guarding) {
+      // Maç bitti (çıkış değil): nöbetçi kayıt sessizce geri alınır, geçmişte fazladan kalmasın.
+      if (!exiting && isSentinel()) history.back();
+      return;
+    }
+    // Yönlendirici adres çubuğunu ekran açıldıktan sonra günceller (ör. odadan replace ile
+    // gelince): nöbetçi, adres bu ekranınki olduktan sonra eklenmeli, yoksa üzerine yazılır.
+    let tries = 0;
+    const place = () => {
+      if (isSentinel()) return;
+      if (window.location.pathname !== pathname && tries++ < 30) {
+        timer = setTimeout(place, 100);
+        return;
+      }
+      pushSentinel();
+    };
+    let timer = setTimeout(place, 0);
+    const onPop = () => {
+      if (isSentinel() || window.location.pathname !== pathname) return;
+      pushSentinel();
+      setAsking(true);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('popstate', onPop);
+    };
+  }, [guarding, exiting, pathname]);
+
+  // Önce engel kalkar (yeniden render), sonra yönlendirme yapılır. Web'de önce nöbetçi kayıt
+  // geri alınır (yoksa lobiden geri gelince biten maçın adresi açılırdı).
+  useEffect(() => {
+    if (!exiting || done.current) return;
+    done.current = true;
+    if (onWeb() && isSentinel()) {
+      const go = () => {
+        window.removeEventListener('popstate', go);
+        leave();
+      };
+      window.addEventListener('popstate', go);
+      history.back();
+      return;
+    }
+    leave();
+  }, [exiting, leave]);
+
+  // Web: yenileme / sekme kapatma için tarayıcının kendi "Siteden ayrıl?" onayı.
+  useEffect(() => {
+    if (!active || Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, [active]);
+
+  const exit = () => {
+    setAsking(false);
+    setExiting(true);
+  };
+  const modal = asking ? (
+    <ConfirmModal
+      title={t('arcade.nav.leaveTitle')}
+      message={t('arcade.nav.leaveMessage')}
+      confirm={t('arcade.nav.leaveConfirm')}
+      onConfirm={exit}
+      onCancel={() => setAsking(false)}
+    />
+  ) : null;
+  return { exit, ask: () => setAsking(true), modal };
+}
+
+const SENTINEL = 'amiralExitGuard';
+const onWeb = () => Platform.OS === 'web' && typeof window !== 'undefined';
+const isSentinel = () =>
+  (window.history.state as Record<string, unknown> | null)?.[SENTINEL] === true;
+/** Yönlendiricinin geçmiş kaydını (kimliğini) koruyarak aynı adresle yeni kayıt. */
+const pushSentinel = () =>
+  window.history.pushState(
+    { ...(window.history.state as object | null), [SENTINEL]: true },
+    '',
+    window.location.href,
+  );
 
 /** Bilgisayara karşı ve çevrimiçi: tek koltuk, tek taşıyıcı. */
 export function SingleSeatGame({
@@ -111,6 +227,19 @@ export function SingleSeatGame({
   const opponentName = session.mode === 'ai' ? 'CPU' : up(snapshot.opponent.displayName);
   const result = useGameResult(session, snapshot, opponentName);
   const rematch = snapshot.rematch;
+  const forfeitLoss = useForfeitLoss(session, snapshot, opponentName);
+
+  // Savaşta her mod, çevrimiçide yerleştirme de: çıkmak teslim olmak demek.
+  const stakes = view.phase === 'battle' || (online && view.phase === 'placement');
+  const guard = useExitGuard(stakes && !rematch?.gameId, () => {
+    if (stakes) {
+      transport.send({ type: 'forfeit', reason: 'resign' });
+      // Ekran sonucu göstermeden kapanır (çevrimiçide sonuç sunucudan sonra gelir): yenilgiyi
+      // ve altın cezasını şimdi yaz.
+      forfeitLoss();
+    }
+    toLobby(session);
+  });
 
   // Gerçek çevrimiçi rövanş: iki taraf da isteyince sunucu yeni maç açar; o maça geç.
   useEffect(() => {
@@ -120,24 +249,32 @@ export function SingleSeatGame({
   }, [rematch?.gameId, session.id]);
 
   if (view.phase === 'placement' && !view.me.ready) {
+    // Bilgisayara karşı yerleştirmede kaybedilecek bir şey yok: onaysız çık.
+    const back = online ? guard.ask : guard.exit;
     return (
-      <PlacementScreen
-        modeLabel={label}
-        onModePress={() => toLobby(session)}
-        onBack={() => toLobby(session)}
-        opponentName={opponentName}
-        opponentReady={view.opponent.ready}
-        onReady={(fleet) => transport.send({ type: 'placeFleet', fleet })}
-      />
+      <>
+        <PlacementScreen
+          modeLabel={label}
+          onModePress={back}
+          onBack={back}
+          opponentName={opponentName}
+          opponentReady={view.opponent.ready}
+          onReady={(fleet) => transport.send({ type: 'placeFleet', fleet })}
+        />
+        {guard.modal}
+      </>
     );
   }
   if (view.phase === 'placement') {
     return (
-      <WaitingScreen
-        opponentName={opponentName}
-        modeLabel={label}
-        onLeave={() => toLobby(session)}
-      />
+      <>
+        <WaitingScreen
+          opponentName={opponentName}
+          modeLabel={label}
+          onLeave={online ? guard.ask : guard.exit}
+        />
+        {guard.modal}
+      </>
     );
   }
   if (view.phase === 'finished') {
@@ -160,22 +297,63 @@ export function SingleSeatGame({
     );
   }
   return (
-    <BattleScreen
-      snapshot={snapshot}
-      onFire={(at) => transport.send({ type: 'fire', at })}
-      onResign={() => transport.send({ type: 'forfeit', reason: 'resign' })}
-      onLeave={() => {
-        transport.send({ type: 'forfeit', reason: 'resign' });
-        toLobby(session);
-      }}
-      notice={online ? <ConnectionNotice session={session} snapshot={snapshot} /> : undefined}
-      chat={
-        online ? (
-          <PxChat channel={session.channel} me={snapshot.me} opponent={snapshot.opponent} compact />
-        ) : undefined
-      }
-    />
+    <>
+      <BattleScreen
+        snapshot={snapshot}
+        onFire={(at) => transport.send({ type: 'fire', at })}
+        onResign={() => transport.send({ type: 'forfeit', reason: 'resign' })}
+        // BattleScreen kendi onayını sorar; onaydan sonra engelsiz çık.
+        onLeave={guard.exit}
+        notice={online ? <ConnectionNotice session={session} snapshot={snapshot} /> : undefined}
+        chat={
+          online ? (
+            <PxChat
+              channel={session.channel}
+              me={snapshot.me}
+              opponent={snapshot.opponent}
+              compact
+            />
+          ) : undefined
+        }
+      />
+      {guard.modal}
+    </>
   );
+}
+
+/**
+ * Süren maçtan çıkan oyuncunun yenilgisi ve altın cezası, oyun sonu ekranı görünmeden yazılır.
+ * Kayıt kimliği oyun sonu ekranıyla aynıdır: ekran yine de görünürse ikinci kez yazılmaz.
+ */
+function useForfeitLoss(session: GameSession, snapshot: GameSnapshot, opponentName: string) {
+  const add = useRecordsStore((s) => s.add);
+  const reward = useWalletStore((s) => s.reward);
+  return () => {
+    const stats = shotStats(snapshot.view.opponent.incoming);
+    const id = resultId(session, snapshot);
+    add({
+      id,
+      at: Date.now(),
+      playerId: snapshot.me.id,
+      playerName: snapshot.me.displayName,
+      mode: session.mode,
+      opponentName,
+      won: false,
+      shots: stats.shots,
+      hits: stats.hits,
+      turns: Math.ceil(snapshot.view.turnNumber / 2),
+      score: arcadeScore({ won: false, shots: stats.shots, hits: stats.hits }),
+    });
+    reward(
+      snapshot.me.id,
+      id,
+      goldDelta({
+        won: false,
+        mode: session.mode,
+        level: session.mode === 'ai' ? session.level : undefined,
+      }),
+    );
+  };
 }
 
 /** Rakip koptuysa kırmızı uyarı + geri sayım; geliştirmede kopmayı dene düğmesi. */
@@ -242,6 +420,10 @@ export function HotseatGame({ session }: { session: Extract<GameSession, { mode:
         ? snaps[0].view.turn
         : viewer;
   const needsHandoff = desired !== viewer;
+  const guard = useExitGuard(phase === 'battle', () => {
+    if (phase === 'battle') session.transports[viewer].send({ type: 'forfeit', reason: 'resign' });
+    toLobby(session);
+  });
 
   // Savaşta atış sonucunu kısa süre göster, sonra perdeyi indir.
   useEffect(() => {
@@ -252,14 +434,17 @@ export function HotseatGame({ session }: { session: Extract<GameSession, { mode:
 
   if (needsHandoff && (phase !== 'battle' || armed)) {
     return (
-      <HandoffScreen
-        to={snaps[desired].me.displayName}
-        from={snaps[viewer].me.displayName}
-        onReady={() => {
-          setViewer(desired);
-          setArmed(false);
-        }}
-      />
+      <>
+        <HandoffScreen
+          to={snaps[desired].me.displayName}
+          from={snaps[viewer].me.displayName}
+          onReady={() => {
+            setViewer(desired);
+            setArmed(false);
+          }}
+        />
+        {guard.modal}
+      </>
     );
   }
 
@@ -290,16 +475,16 @@ export function HotseatGame({ session }: { session: Extract<GameSession, { mode:
     );
   }
   return (
-    <BattleScreen
-      key={viewer}
-      snapshot={snapshot}
-      onFire={(at) => transport.send({ type: 'fire', at })}
-      onResign={() => transport.send({ type: 'forfeit', reason: 'resign' })}
-      onLeave={() => {
-        transport.send({ type: 'forfeit', reason: 'resign' });
-        toLobby(session);
-      }}
-    />
+    <>
+      <BattleScreen
+        key={viewer}
+        snapshot={snapshot}
+        onFire={(at) => transport.send({ type: 'fire', at })}
+        onResign={() => transport.send({ type: 'forfeit', reason: 'resign' })}
+        onLeave={guard.exit}
+      />
+      {guard.modal}
+    </>
   );
 }
 
